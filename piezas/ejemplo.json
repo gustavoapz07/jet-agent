@@ -1,0 +1,18 @@
+{
+  "pieza": "Carrusel de las webs que uso antes de programar",
+  "tipo": "carrusel",
+  "carpeta": null,
+  "palabras": ["webs"],
+  "enComentarios": true,
+  "enDMs": true,
+  "mensajes": [
+    "Hola, aquí tienes la lista: https://ejemplo.com/lista",
+    "cuéntame, qué estás construyendo?"
+  ],
+  "respuestasPublicas": [
+    "Te lo mandé por DM",
+    "Listo, revisa tus mensajes",
+    "Ya te llegó al DM"
+  ],
+  "notas": "Ejemplo. Cámbialo por tu pieza."
+}

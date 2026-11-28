@@ -1,0 +1,10 @@
+# Copia este archivo como .dev.vars para probar en local. Ese archivo nunca se sube.
+
+# Con esta clave se cifra lo que guardas en el panel. Para probar en local sirve cualquier frase.
+CLAVE_CONFIG=una-frase-larga-para-probar-en-local
+
+# Opcional: si los pones aquí, el agente los usa antes que los del panel.
+# test/simular.mjs los necesita para firmar los eventos falsos.
+IG_ACCESS_TOKEN=token-de-prueba
+IG_APP_SECRET=secreto-de-prueba
+VERIFY_TOKEN=frase-de-prueba

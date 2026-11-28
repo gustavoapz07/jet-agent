@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "jet-agent",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "observability": { "enabled": true },
+  // Base de datos compartida con el panel (panel/wrangler.jsonc): reglas, actividad y configuración.
+  // El instalador (npm run instalar) llena el database_id solo.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "jet-agent-db",
+      "database_id": "PON_AQUI_LO_LLENA_EL_INSTALADOR",
+      "migrations_dir": "migrations"
+    }
+  ]
+  // El token de Meta, la cuenta y lo demás se configuran desde el panel.
+  // El único secreto obligatorio es CLAVE_CONFIG (lo crea el instalador): con él se cifra lo que guardas en el panel.
+  //
+  // Si prefieres no guardar claves en la base, puedes cargarlas como Secrets y el agente las usa primero:
+  //   npx wrangler secret put IG_ACCESS_TOKEN
+  //   npx wrangler secret put IG_APP_SECRET
+  //   npx wrangler secret put VERIFY_TOKEN
+}

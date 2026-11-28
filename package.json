@@ -1,0 +1,22 @@
+{
+  "name": "jet-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "instalar": "node scripts/instalar.mjs",
+    "dev": "wrangler dev --port 8787 --persist-to .wrangler/state",
+    "dev:panel": "wrangler dev -c panel/wrangler.jsonc -c wrangler.jsonc --port 8788 --persist-to .wrangler/state",
+    "deploy": "wrangler deploy",
+    "deploy:panel": "wrangler deploy -c panel/wrangler.jsonc",
+    "logs": "wrangler tail",
+    "simular": "node test/simular.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  },
+  "allowScripts": {
+    "workerd@1.20261117.1": true
+  }
+}

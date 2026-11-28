@@ -1,0 +1,25 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "jet-agent-panel",
+  "main": "index.js",
+  "compatibility_date": "2026-11-01",
+  "observability": { "enabled": true },
+  "vars": {
+    // Cloudflare Access. Sin esto el panel no deja entrar a nadie (a propósito). El instalador te los pide.
+    //   ACCESS_TEAM_DOMAIN  algo como "https://tu-equipo.cloudflareaccess.com"
+    //   ACCESS_AUD          la "Application Audience (AUD) Tag" de la aplicación de Access
+    "ACCESS_TEAM_DOMAIN": "PON_AQUI_TU_DOMINIO_DE_ACCESS",
+    "ACCESS_AUD": "PON_AQUI_TU_AUD"
+  },
+  // Misma base de datos que el agente
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "jet-agent-db",
+      "database_id": "PON_AQUI_LO_LLENA_EL_INSTALADOR",
+      "migrations_dir": "../migrations"
+    }
+  ],
+  // El panel lee tus posts a través del agente, así el token vive en un solo lugar
+  "services": [{ "binding": "AGENTE", "service": "jet-agent", "entrypoint": "AgenteRPC" }]
+}

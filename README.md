@@ -1,0 +1,158 @@
+# JET Agent
+
+Seguro ya lo has visto: alguien comenta «WEBS» en un post y al ratico le llega el link por DM. Eso es lo que hace este proyecto, pero en tu propia cuenta y sin pagar ManyChat cada mes.
+
+Lo armé para mi cuenta y ya lo tengo funcionando en real, así que lo dejo aquí por si a ti también te sirve. Corre en Cloudflare Workers y, para el uso de una cuenta normal, entra en el plan gratis.
+
+## Qué hace
+
+Cada post tiene su palabra clave. Cuando alguien la escribe:
+
+- **En un comentario:** le contesta en público con una frase corta (va rotando entre varias para que no se vea como robot) y le manda el DM con lo que prometiste.
+- **Por DM:** le contesta con tus mensajes, uno por uno.
+
+Si el comentario o el mensaje no trae ninguna palabra clave, el agente no hace nada. Esas conversaciones las sigues tú.
+
+Trae también un panel web donde creas las palabras, escribes los mensajes, eliges el post y ves quién escribió qué. Desde ese mismo panel conectas tu cuenta: pegas el token, eliges la cuenta y conectas el webhook, sin tocar archivos de configuración. El panel solo lo abres tú, porque va detrás de Cloudflare Access.
+
+## Detalles que aprendí a la mala
+
+- **Desde un comentario, Meta te deja mandar un solo DM** a alguien que nunca te ha escrito. Si intentas mandar un segundo mensaje, Meta te responde que está fuera de la ventana permitida. Por eso, cuando la respuesta viene de un comentario, el agente junta todos tus mensajes en uno, separados por una línea en blanco. Escríbelos de forma que se lean bien juntos y separados.
+- **En DMs solo cuentan los mensajes cortos**, de 6 palabras o menos. Si no, alguien te escribe «buena idea, hagámoslo» y le salta el automático de la palabra IDEA en plena conversación.
+- **A cada persona le responde una sola vez por palabra.** Si vuelve a escribir la palabra, ya no le contesta el agente, le contestas tú.
+- **Los tiempos los pone Instagram:** a un comentario se le puede responder en privado durante 7 días, y por DM solo dentro de las 24 horas después del último mensaje de la persona.
+
+## Cómo está armado
+
+| Parte | Dónde | Qué hace |
+|---|---|---|
+| Agente | `src/` | Recibe los avisos de Meta (webhooks) y responde |
+| Panel | `panel/` | Crear, editar, activar y pausar palabras, y ver la actividad |
+| Base de datos | `migrations/` | Una base D1 con tres tablas: `reglas`, `actividad` y `config` |
+| Instalador | `scripts/instalar.mjs` | Crea la base, sube todo y crea la clave de la configuración |
+| Script | `scripts/agregar-pieza.mjs` | Carga una palabra nueva desde un archivo JSON, por si prefieres la terminal |
+| Prueba | `test/simular.mjs` | Manda eventos falsos firmados como Meta para probar sin tocar Instagram |
+
+Las claves de Meta solo las usa el agente. Cuando el panel necesita tus posts o probar la conexión, se lo pide al agente por dentro de Cloudflare, así el panel nunca ve las claves completas.
+
+## Lo que necesitas
+
+- Una cuenta de Instagram profesional (de empresa o de creador) conectada a una página de Facebook.
+- Una cuenta de Cloudflare. Con la gratis alcanza.
+- Node.js 20 o más nuevo.
+- Media hora y paciencia con Meta. La parte de Meta es la más enredada, no el código.
+
+Son tres pasos: crear la app en Meta, correr el instalador y terminar de configurar en el panel.
+
+## Paso 1: tu app de Meta
+
+Esto es lo único que no se puede hacer desde el panel, porque Meta solo lo deja hacer en su web. Además cambia los nombres de los menús seguido, así que si algo no se llama igual, busca lo que más se parezca.
+
+1. Entra a [developers.facebook.com](https://developers.facebook.com), crea una app de tipo empresa y conéctala a tu portafolio comercial.
+2. Agrégale el producto de Instagram, con la API que usa el inicio de sesión de Facebook.
+3. En la configuración de tu portafolio crea un **usuario del sistema**, asígnale la app, tu página y tu cuenta de Instagram, y genera un token con estos permisos: `instagram_basic`, `instagram_manage_comments`, `instagram_manage_messages`, `pages_show_list`, `pages_read_engagement` y `pages_manage_metadata`. Ese token no se vence, por eso lo recomiendo. Guárdalo, que lo vas a pegar en el panel.
+4. Ten a mano el **identificador de la app** (sale arriba en el panel de tu app) y la **clave secreta** (Configuración → Básica).
+5. En la app de Instagram, en tu celular: Configuración → Mensajes → Herramientas conectadas, y activa el permiso para que las apps accedan a tus mensajes. Sin eso los DMs no llegan.
+6. Para que el agente le responda a cualquier persona y no solo a ti, la app tiene que estar publicada (en modo Live). Para eso Meta te pide un link a una política de privacidad.
+
+## Paso 2: el instalador
+
+```bash
+npm install
+npm run instalar
+```
+
+El instalador hace todo esto por ti:
+
+- Te pide entrar a tu cuenta de Cloudflare, si todavía no lo has hecho. Se abre el navegador.
+- Crea la base de datos y sus tablas.
+- Sube el agente y el panel, que quedan como dos Workers: `jet-agent` y `jet-agent-panel`.
+- Crea `CLAVE_CONFIG`, la clave con la que se cifra lo que guardas en el panel. Queda en los Secrets de Cloudflare y no la tienes que ver nunca.
+
+Al final te va a pedir dos datos de **Cloudflare Access**. Access es lo que hace que el panel solo lo abras tú: el panel muestra lo que te escriben tus seguidores, así que no puede quedar abierto en internet. Cuando el instalador llegue ahí, el panel ya va a estar subido, así que:
+
+1. En el dashboard de Cloudflare entra a Workers & Pages → `jet-agent-panel` → pestaña **Access** y toca «Protect this Worker behind Access».
+2. En Scope elige «All traffic», en la política elige «Cloudflare account» (así solo entra quien sea parte de tu cuenta de Cloudflare) y dale a «Apply Access».
+3. Ahí mismo, en «Application values», copia el **AUD tag**. El dominio de tu equipo es el comienzo de la dirección JWKS que sale debajo, algo como `https://algo.cloudflareaccess.com`. Si pegas la dirección JWKS completa también sirve, el instalador la recorta.
+
+Si en ese momento no los tienes, dale Enter y sigue. El panel queda subido pero no deja entrar a nadie. Cuando los tengas, corres `npm run instalar` otra vez: lo que ya quedó hecho se lo salta.
+
+## Paso 3: el panel
+
+Abre el panel y toca **Configuración**. Son cuatro pasos y cada uno te dice si quedó listo:
+
+1. **Tu app de Meta:** pegas el identificador y la clave secreta.
+2. **Token de acceso:** pegas el token y le das a «Guardar y probar conexión». Ahí mismo te avisa si el token no sirve, si le falta algún permiso o si la clave secreta no corresponde.
+3. **Tu cuenta de Instagram:** te salen las cuentas que ve el token y tocas la tuya. Si hay una sola, queda elegida sola.
+4. **Webhook:** le das a «Conectar el webhook en Meta». El panel genera el token de verificación, le dice a Meta a dónde mandar los comentarios y los DMs, y suscribe tu página. Si alguna parte falla, te muestra el error de Meta. En ese caso puedes hacerlo a mano en tu app de Meta, en la parte de webhooks de Instagram: pegas la dirección del agente con `/webhook` al final, el token de verificación que te muestra el panel, te suscribes a `comments` y `messages` y enciendes la suscripción de tu cuenta.
+
+El agente arranca en **modo prueba**: recibe todo pero no le responde a nadie, solo deja escrito lo que haría. Corre `npm run logs`, comenta tu palabra desde otra cuenta y mira qué sale. Cuando lo veas bien, apaga el modo prueba en Configuración y listo, no hay que volver a subir nada.
+
+### Sobre dónde quedan tus claves
+
+El token y la clave secreta que pegas en el panel se guardan cifrados en la base de datos, con `CLAVE_CONFIG`. El panel nunca te las vuelve a mostrar completas, solo los últimos cuatro caracteres, y todo lo que las usa pasa por el agente.
+
+Si prefieres no guardarlas en la base, puedes cargarlas como Secrets de Cloudflare y el agente usa esas primero:
+
+```bash
+npx wrangler secret put IG_ACCESS_TOKEN
+npx wrangler secret put IG_APP_SECRET
+npx wrangler secret put VERIFY_TOKEN
+```
+
+En ese caso el panel te muestra que están en Cloudflare y no te deja cambiarlas desde ahí.
+
+## Crear tu primera palabra
+
+Desde el panel, toca «Nueva pieza», escribe la palabra, los mensajes y las respuestas públicas, y elige el post. Si no eliges post, la palabra funciona en cualquiera de tus publicaciones.
+
+Si prefieres la terminal, copia `piezas/ejemplo.json`, cámbiale los textos y corre:
+
+```bash
+node scripts/agregar-pieza.mjs piezas/mi-pieza.json
+```
+
+Queda como «por activar», y la prendes desde el panel cuando publiques el post. Si la palabra ya la está usando otra pieza, el script te avisa y no la carga.
+
+Elige palabras que nadie escribiría por casualidad. WEBS, PLANTILLA o el nombre de lo que regalas funcionan bien. «Hola» o «info» no, porque te van a saltar a cada rato.
+
+## Probarlo en tu computador
+
+No necesitas Meta para esto. Copia `.dev.vars.example` como `.dev.vars` y `panel/.dev.vars.example` como `panel/.dev.vars`, y luego:
+
+```bash
+npx wrangler d1 migrations apply jet-agent-db --local --persist-to .wrangler/state
+node scripts/agregar-pieza.mjs piezas/ejemplo.json --local
+npm run dev
+```
+
+La pieza de ejemplo queda pendiente. Actívala desde el panel local (`npm run dev:panel` en otra terminal, y abres `http://localhost:8788`). Ahí también puedes probar la pantalla de Configuración. Después, en una tercera terminal:
+
+```bash
+npm run simular
+```
+
+En la terminal del agente vas a ver lo que habría respondido a cada evento: comentarios con la palabra, DMs, mensajes largos que debe ignorar y sus propias respuestas, que también tiene que ignorar.
+
+## Si algo no funciona
+
+- **El panel dice que falta `CLAVE_CONFIG`:** corre `npm run instalar` otra vez, que la crea.
+- **«Probar conexión» dice que Meta no aceptó el token:** cópialo otra vez completo. Si lo generaste hace rato y no era de usuario del sistema, puede que se haya vencido.
+- **Meta dice que no pudo validar la URL del webhook:** revisa que la dirección del agente sea la correcta, sin nada después de `.workers.dev`.
+- **En los registros sale «firma inválida»:** la clave secreta que pegaste no es de la app que tiene el webhook.
+- **Los comentarios funcionan pero los DMs no llegan:** casi siempre falta activar el permiso de mensajes en la app de Instagram (el punto 5 del paso 1).
+- **Solo te responde cuando comentas tú:** la app todavía está en modo desarrollo.
+
+## Lo que no hace
+
+No usa IA. Solo busca palabras clave y responde lo que tú escribiste. Me pareció lo más seguro para empezar: no gasta nada por mensaje y nunca le va a contestar algo raro a un seguidor tuyo. Si quieres meterle IA, el lugar es `alMensaje` en `src/index.js`.
+
+## Licencia
+
+[AGPL-3.0](LICENSE). Copyright (c) 2026 Gustavo Pérez.
+
+En corto: úsalo gratis en tu cuenta, cámbialo como quieras y compártelo. La única condición es que, si lo ofreces como servicio a otras personas (por ejemplo, alojándolo para tus clientes), tienes que publicar el código con tus cambios bajo la misma licencia. Si necesitas usarlo de otra forma, escríbeme.
+
+Lo comparto tal cual: si Meta cambia algo en su API y se rompe, no tengo cómo dar soporte, pero los pull requests son bienvenidos.
+
+Lo hizo [@gusxdev_](https://instagram.com/gusxdev_).

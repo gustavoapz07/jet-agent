@@ -1,0 +1,3 @@
+# Copia este archivo como panel/.dev.vars para abrir el panel en local sin Cloudflare Access.
+# Solo para tu computador: en producción nunca pongas esto.
+DEV_SIN_ACCESS=true
