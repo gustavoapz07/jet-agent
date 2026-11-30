@@ -104,6 +104,9 @@ if (urlAgente) await fetch(urlAgente).catch(() => {});
 // ---------- 4. Panel ----------
 // Se sube antes de Access: sin Access no deja entrar a nadie, y Access se activa sobre el Worker ya creado.
 const subirPanel = () => {
+  // La interfaz se compila primero (Vite + Preact → panel/dist), el Worker del panel la sirve detrás de Access
+  const vite = spawnSync(process.execPath, [join(raiz, "node_modules", "vite", "bin", "vite.js"), "build", "panel/ui"], { cwd: raiz, encoding: "utf8" });
+  if (vite.status !== 0) fallar("no se pudo compilar la interfaz del panel", `${vite.stdout ?? ""}${vite.stderr ?? ""}`);
   const r = wrangler(["deploy", "-c", "panel/wrangler.jsonc"]);
   if (!r.ok) fallar("no se pudo subir el panel", r.salida);
   return r.salida.match(/https:\/\/[^\s]+\.workers\.dev/)?.[0] ?? null;

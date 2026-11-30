@@ -7,16 +7,37 @@
   "scripts": {
     "instalar": "node scripts/instalar.mjs",
     "dev": "wrangler dev --port 8787 --persist-to .wrangler/state",
-    "dev:panel": "wrangler dev -c panel/wrangler.jsonc -c wrangler.jsonc --port 8788 --persist-to .wrangler/state",
+    "dev:panel": "vite build panel/ui && wrangler dev -c panel/wrangler.jsonc -c wrangler.jsonc --port 8788 --persist-to .wrangler/state",
     "deploy": "wrangler deploy",
-    "deploy:panel": "wrangler deploy -c panel/wrangler.jsonc",
+    "deploy:panel": "vite build panel/ui && wrangler deploy -c panel/wrangler.jsonc",
     "logs": "wrangler tail",
-    "simular": "node test/simular.mjs"
+    "simular": "node test/simular.mjs",
+    "test": "vitest run",
+    "check": "tsc -p tsconfig.json && tsc -p panel/ui/tsconfig.json",
+    "build:panel": "vite build panel/ui",
+    "dev:ui": "vite panel/ui",
+    "migrar": "wrangler d1 migrations apply jet-agent-db --remote"
   },
   "devDependencies": {
-    "wrangler": "^4.0.0"
+    "@babel/core": "^7.29.16",
+    "@cloudflare/vitest-plugin": "^1.10.0",
+    "@fontsource-variable/archivo": "^5.3.0",
+    "@preact/preset-vite": "^2.10.6",
+    "@preact/signals": "^2.11.4",
+    "preact": "^11.2.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.169.0"
   },
   "allowScripts": {
-    "workerd@1.20261117.1": true
+    "esbuild@0.28.1": true,
+    "esbuild@0.28.2": true,
+    "workerd@1.20260815.1": true,
+    "workerd@1.20261127.1": true
+  },
+  "dependencies": {
+    "hono": "^4.13.23",
+    "zod": "^4.6.7"
   }
 }

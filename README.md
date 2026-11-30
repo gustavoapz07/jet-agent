@@ -19,19 +19,25 @@ Trae también un panel web donde creas las palabras, escribes los mensajes, elig
 
 - **Desde un comentario, Meta te deja mandar un solo DM** a alguien que nunca te ha escrito. Si intentas mandar un segundo mensaje, Meta te responde que está fuera de la ventana permitida. Por eso, cuando la respuesta viene de un comentario, el agente junta todos tus mensajes en uno, separados por una línea en blanco. Escríbelos de forma que se lean bien juntos y separados.
 - **En DMs solo cuentan los mensajes cortos**, de 6 palabras o menos. Si no, alguien te escribe «buena idea, hagámoslo» y le salta el automático de la palabra IDEA en plena conversación.
-- **A cada persona le responde una sola vez por palabra.** Si vuelve a escribir la palabra, ya no le contesta el agente, le contestas tú.
+- **A cada persona le responde una sola vez por pieza**, sea por comentario o por DM. Si vuelve a escribir la palabra, ya no le contesta el agente, le contestas tú.
+- **Meta a veces manda el mismo aviso dos veces.** El agente guarda cuáles ya procesó, así nadie recibe el mensaje repetido.
 - **Los tiempos los pone Instagram:** a un comentario se le puede responder en privado durante 7 días, y por DM solo dentro de las 24 horas después del último mensaje de la persona.
 
 ## Cómo está armado
 
+Todo está en TypeScript y corre en Cloudflare Workers.
+
 | Parte | Dónde | Qué hace |
 |---|---|---|
-| Agente | `src/` | Recibe los avisos de Meta (webhooks) y responde |
-| Panel | `panel/` | Crear, editar, activar y pausar palabras, y ver la actividad |
-| Base de datos | `migrations/` | Una base D1 con tres tablas: `reglas`, `actividad` y `config` |
-| Instalador | `scripts/instalar.mjs` | Crea la base, sube todo y crea la clave de la configuración |
+| Agente | `src/` | Recibe los avisos de Meta (webhooks), responde y limpia lo viejo una vez al día |
+| Panel | `panel/worker/` | La API del panel (con [Hono](https://hono.dev)) y la revisión de Cloudflare Access |
+| Interfaz | `panel/ui/` | La pantalla del panel, con [Preact](https://preactjs.com) y [Vite](https://vite.dev). Se compila en `panel/dist` |
+| Base de datos | `migrations/` | Una base D1 con cuatro tablas: `reglas`, `actividad`, `config` y `eventos` |
+| Instalador | `scripts/instalar.mjs` | Crea la base, compila y sube todo, y crea la clave de la configuración |
 | Script | `scripts/agregar-pieza.mjs` | Carga una palabra nueva desde un archivo JSON, por si prefieres la terminal |
-| Prueba | `test/simular.mjs` | Manda eventos falsos firmados como Meta para probar sin tocar Instagram |
+| Pruebas | `test/` | Pruebas automáticas con Vitest dentro del runtime de Workers (`npm test`) y un simulador de eventos de Meta |
+
+Lo que llega del panel se valida con [Zod](https://zod.dev) antes de tocar la base.
 
 Las claves de Meta solo las usa el agente. Cuando el panel necesita tus posts o probar la conexión, se lo pide al agente por dentro de Cloudflare, así el panel nunca ve las claves completas.
 
@@ -86,6 +92,8 @@ Abre el panel y toca **Configuración**. Son cuatro pasos y cada uno te dice si 
 3. **Tu cuenta de Instagram:** te salen las cuentas que ve el token y tocas la tuya. Si hay una sola, queda elegida sola.
 4. **Webhook:** le das a «Conectar el webhook en Meta». El panel genera el token de verificación, le dice a Meta a dónde mandar los comentarios y los DMs, y suscribe tu página. Si alguna parte falla, te muestra el error de Meta. En ese caso puedes hacerlo a mano en tu app de Meta, en la parte de webhooks de Instagram: pegas la dirección del agente con `/webhook` al final, el token de verificación que te muestra el panel, te suscribes a `comments` y `messages` y enciendes la suscripción de tu cuenta.
 
+En Configuración también eliges cuánto tiempo se guarda la actividad (6 meses por defecto). Lo más viejo se borra solo cada día. Si se borra el registro de alguien a quien ya se le respondió, el agente le puede volver a responder.
+
 El agente arranca en **modo prueba**: recibe todo pero no le responde a nadie, solo deja escrito lo que haría. Corre `npm run logs`, comenta tu palabra desde otra cuenta y mira qué sale. Cuando lo veas bien, apaga el modo prueba en Configuración y listo, no hay que volver a subir nada.
 
 ### Sobre dónde quedan tus claves
@@ -118,21 +126,37 @@ Elige palabras que nadie escribiría por casualidad. WEBS, PLANTILLA o el nombre
 
 ## Probarlo en tu computador
 
-No necesitas Meta para esto. Copia `.dev.vars.example` como `.dev.vars` y `panel/.dev.vars.example` como `panel/.dev.vars`, y luego:
+No necesitas Meta para esto.
+
+```bash
+npm test
+```
+
+Corre todas las pruebas automáticas: comentarios, DMs, avisos repetidos, una vez por persona, firma de Meta, limpieza diaria, cifrado de claves y la API del panel. `npm run check` revisa los tipos.
+
+Para abrir el panel y el agente en local, copia `.dev.vars.example` como `.dev.vars` y `panel/.dev.vars.example` como `panel/.dev.vars`, y luego:
 
 ```bash
 npx wrangler d1 migrations apply jet-agent-db --local --persist-to .wrangler/state
 node scripts/agregar-pieza.mjs piezas/ejemplo.json --local
-npm run dev
+npm run dev:panel
 ```
 
-La pieza de ejemplo queda pendiente. Actívala desde el panel local (`npm run dev:panel` en otra terminal, y abres `http://localhost:8788`). Ahí también puedes probar la pantalla de Configuración. Después, en una tercera terminal:
+Abres `http://localhost:8788`: ahí corren el panel y el agente juntos. Si vas a cambiar la interfaz, deja eso corriendo y en otra terminal corre `npm run dev:ui`, que abre `http://localhost:5173` y se recarga sola cada vez que guardas.
+
+Para ver qué respondería el agente a eventos de Meta, corre `npm run dev` en una terminal y `npm run simular` en otra. En la terminal del agente vas a ver lo que habría respondido a cada evento: comentarios con la palabra, avisos repetidos, DMs, mensajes largos que debe ignorar y sus propias respuestas, que también tiene que ignorar.
+
+## Actualizar si ya lo tenías instalado
 
 ```bash
-npm run simular
+git pull
+npm install
+npm run migrar
+npm run deploy
+npm run deploy:panel
 ```
 
-En la terminal del agente vas a ver lo que habría respondido a cada evento: comentarios con la palabra, DMs, mensajes largos que debe ignorar y sus propias respuestas, que también tiene que ignorar.
+`npm run migrar` crea las tablas nuevas en tu base de Cloudflare, así que va antes de subir el agente. Si no, el agente igual responde, pero sin la protección contra avisos repetidos.
 
 ## Si algo no funciona
 
@@ -145,7 +169,7 @@ En la terminal del agente vas a ver lo que habría respondido a cada evento: com
 
 ## Lo que no hace
 
-No usa IA. Solo busca palabras clave y responde lo que tú escribiste. Me pareció lo más seguro para empezar: no gasta nada por mensaje y nunca le va a contestar algo raro a un seguidor tuyo. Si quieres meterle IA, el lugar es `alMensaje` en `src/index.js`.
+No usa IA. Solo busca palabras clave y responde lo que tú escribiste. Me pareció lo más seguro para empezar: no gasta nada por mensaje y nunca le va a contestar algo raro a un seguidor tuyo. Si quieres meterle IA, el lugar es `alMensaje` en `src/webhook.ts`.
 
 ## Licencia
 

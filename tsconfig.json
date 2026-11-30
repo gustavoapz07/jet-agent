@@ -1,0 +1,18 @@
+{
+  // Tipos de los dos Workers (agente y panel) y de las pruebas. La interfaz tiene el suyo en panel/ui.
+  "compilerOptions": {
+    "target": "es2024",
+    "lib": ["es2024"],
+    "module": "es2022",
+    "moduleResolution": "bundler",
+    "types": ["./worker-configuration.d.ts", "@cloudflare/vitest-plugin/types"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "noUnusedLocals": true,
+    "resolveJsonModule": true
+  },
+  "include": ["src", "panel/worker", "test"]
+}

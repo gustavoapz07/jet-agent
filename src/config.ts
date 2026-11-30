@@ -8,6 +8,10 @@
 //
 // Los secretos que vienen del panel se guardan cifrados (AES-GCM) con CLAVE_CONFIG.
 
+import type { EnvAgente, EnvConConfig, Origen, Valores } from "./tipos";
+
+type Campo = { clave: string; secreto?: boolean; defecto?: string };
+
 export const CAMPOS = {
   // nombre en el código     clave en la base     secreto?  por defecto
   IG_ACCESS_TOKEN: { clave: "ig_access_token", secreto: true },
@@ -22,68 +26,79 @@ export const CAMPOS = {
   DRY_RUN: { clave: "dry_run", defecto: "true" },
   UTC_OFFSET_HORAS: { clave: "utc_offset", defecto: "-5" },
   URL_AGENTE: { clave: "url_agente" },
-};
+  // 0 = guardar la actividad para siempre
+  RETENCION_DIAS: { clave: "retencion_dias", defecto: "180" },
+} satisfies Record<keyof Valores, Campo>;
+
+export type NombreCampo = keyof typeof CAMPOS;
+type Datos = { valores: Valores; origen: Record<NombreCampo, Origen> };
 
 const TTL_MS = 5000;
-let cache = null; // { vence, valores }
+let cache: { vence: number; datos: Datos } | null = null;
 
 export function olvidarConfig() {
   cache = null;
 }
 
-// Devuelve el env con la configuración encima, para usarlo igual que antes (env.IG_ACCESS_TOKEN, etc.)
-export async function conConfig(env, { fresca = false } = {}) {
+/** Devuelve el env con la configuración encima (env.IG_ACCESS_TOKEN, etc.). */
+export async function conConfig<E extends EnvAgente>(env: E, { fresca = false } = {}): Promise<E & EnvConConfig> {
   const { valores } = await leerConfig(env, { fresca });
   return { ...env, ...valores };
 }
 
-// valores: lo que usa el código. origen: de dónde salió cada uno ("cloudflare" | "panel" | "defecto" | null)
-export async function leerConfig(env, { fresca = false } = {}) {
+/** valores: lo que usa el código. origen: de dónde salió cada uno. */
+export async function leerConfig(env: EnvAgente, { fresca = false } = {}): Promise<Datos> {
   if (!fresca && cache && cache.vence > Date.now()) return cache.datos;
 
   const filas = await leerFilas(env);
-  const valores = {};
-  const origen = {};
-  for (const [nombre, c] of Object.entries(CAMPOS)) {
-    const deEnv = env[nombre] !== undefined && env[nombre] !== null && String(env[nombre]).trim() !== "" ? String(env[nombre]) : null;
-    let deBase = filas[c.clave] ?? null;
+  const valores: Valores = {};
+  const origen = {} as Record<NombreCampo, Origen>;
+  const deEntorno = env as unknown as Record<string, unknown>;
+  for (const [nombre, c] of Object.entries(CAMPOS) as [NombreCampo, Campo][]) {
+    const crudo = deEntorno[nombre];
+    const deEnv = crudo !== undefined && crudo !== null && String(crudo).trim() !== "" ? String(crudo) : null;
+    let deBase: string | null = filas[c.clave] ?? null;
     if (deBase !== null && c.secreto) deBase = await descifrar(env, deBase);
     if (deBase === "") deBase = null;
 
-    if (c.secreto && deEnv !== null) [valores[nombre], origen[nombre]] = [deEnv, "cloudflare"];
-    else if (deBase !== null) [valores[nombre], origen[nombre]] = [deBase, "panel"];
-    else if (deEnv !== null) [valores[nombre], origen[nombre]] = [deEnv, "cloudflare"];
-    else if (c.defecto !== undefined) [valores[nombre], origen[nombre]] = [c.defecto, "defecto"];
-    else [valores[nombre], origen[nombre]] = [undefined, null];
+    let v: string | undefined;
+    let o: Origen;
+    if (c.secreto && deEnv !== null) [v, o] = [deEnv, "cloudflare"];
+    else if (deBase !== null) [v, o] = [deBase, "panel"];
+    else if (deEnv !== null) [v, o] = [deEnv, "cloudflare"];
+    else if (c.defecto !== undefined) [v, o] = [c.defecto, "defecto"];
+    else [v, o] = [undefined, null];
+    valores[nombre] = v;
+    origen[nombre] = o;
   }
   const datos = { valores, origen };
   cache = { vence: Date.now() + TTL_MS, datos };
   return datos;
 }
 
-async function leerFilas(env) {
+async function leerFilas(env: EnvAgente): Promise<Record<string, string | null>> {
   try {
-    const { results } = await env.DB.prepare("SELECT clave, valor FROM config").all();
+    const { results } = await env.DB.prepare("SELECT clave, valor FROM config").all<{ clave: string; valor: string | null }>();
     return Object.fromEntries(results.map((f) => [f.clave, f.valor]));
   } catch {
     return {}; // la tabla todavía no existe (falta la migración 0002)
   }
 }
 
-// cambios: { NOMBRE: "valor" | null }  (null = borrar lo guardado en el panel)
-export async function guardarConfig(env, cambios) {
-  const sentencias = [];
+/** cambios: { NOMBRE: "valor" | null }  (null = borrar lo guardado en el panel) */
+export async function guardarConfig(env: EnvAgente, cambios: Partial<Record<NombreCampo, string | null>>) {
+  const sentencias: D1PreparedStatement[] = [];
   for (const [nombre, valor] of Object.entries(cambios)) {
-    const c = CAMPOS[nombre];
+    const c: Campo | undefined = CAMPOS[nombre as NombreCampo];
     if (!c) throw new Error(`Campo desconocido: ${nombre}`);
-    if (valor === null) {
+    if (valor === null || valor === undefined) {
       sentencias.push(env.DB.prepare("DELETE FROM config WHERE clave = ?").bind(c.clave));
       continue;
     }
     let v = String(valor).trim();
     if (c.secreto) {
       if (!env.CLAVE_CONFIG) throw new Error("Falta CLAVE_CONFIG en los Secrets de Cloudflare, sin ella no se pueden guardar claves desde el panel.");
-      v = await cifrar(env, v);
+      v = await cifrar(env.CLAVE_CONFIG, v);
     }
     sentencias.push(
       env.DB.prepare(
@@ -98,22 +113,22 @@ export async function guardarConfig(env, cambios) {
 
 // ---------- Cifrado ----------
 
-async function llave(env) {
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env.CLAVE_CONFIG));
+async function llave(clave: string) {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(clave));
   return crypto.subtle.importKey("raw", hash, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
 }
 
-async function cifrar(env, texto) {
+async function cifrar(clave: string, texto: string) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const datos = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await llave(env), new TextEncoder().encode(texto));
+  const datos = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await llave(clave), new TextEncoder().encode(texto));
   return `v1:${b64(iv)}:${b64(new Uint8Array(datos))}`;
 }
 
-async function descifrar(env, guardado) {
+async function descifrar(env: EnvAgente, guardado: string) {
   if (!env.CLAVE_CONFIG || !String(guardado).startsWith("v1:")) return null;
   try {
     const [, iv, datos] = guardado.split(":");
-    const plano = await crypto.subtle.decrypt({ name: "AES-GCM", iv: deB64(iv) }, await llave(env), deB64(datos));
+    const plano = await crypto.subtle.decrypt({ name: "AES-GCM", iv: deB64(iv) }, await llave(env.CLAVE_CONFIG), deB64(datos));
     return new TextDecoder().decode(plano);
   } catch {
     console.error("No se pudo descifrar un valor de la configuración: ¿cambió CLAVE_CONFIG?");
@@ -121,8 +136,8 @@ async function descifrar(env, guardado) {
   }
 }
 
-const b64 = (bytes) => btoa(String.fromCharCode(...bytes));
-const deB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+const deB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 export function aleatorio(bytes = 24) {
   return b64(crypto.getRandomValues(new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");

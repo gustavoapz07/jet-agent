@@ -20,6 +20,18 @@ const eventos = {
       id: "COMENTARIO_1", text: "WEBS porfa", from: { id: "111", username: "fan_de_prueba" }, media: { id: "MEDIA_1" },
     } }] }],
   },
+  "el mismo comentario reenviado por Meta (debe ignorarse)": {
+    object: "instagram",
+    entry: [{ id: MI_ID, time: 1, changes: [{ field: "comments", value: {
+      id: "COMENTARIO_1", text: "WEBS porfa", from: { id: "111", username: "fan_de_prueba" }, media: { id: "MEDIA_1" },
+    } }] }],
+  },
+  "otro comentario de la misma persona (debe ignorarse)": {
+    object: "instagram",
+    entry: [{ id: MI_ID, time: 1, changes: [{ field: "comments", value: {
+      id: "COMENTARIO_9", text: "webs otra vez", from: { id: "111", username: "fan_de_prueba" }, media: { id: "MEDIA_1" },
+    } }] }],
+  },
   "comentario sin palabra clave": {
     object: "instagram",
     entry: [{ id: MI_ID, time: 1, changes: [{ field: "comments", value: {

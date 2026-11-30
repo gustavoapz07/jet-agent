@@ -3,3 +3,4 @@ node_modules/
 .dev.vars
 panel/.dev.vars
 *.local.json
+panel/dist/
