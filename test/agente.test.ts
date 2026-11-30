@@ -160,6 +160,13 @@ describe("el Worker", () => {
     expect(mal.status).toBe(403);
   });
 
+  it("ninguna ruta muestra datos de la cuenta, ni con el token de verificación", async () => {
+    const pedidos = simularMeta();
+    const res = await pedir(new Request("http://agente/diagnostico?clave=token-de-verificacion&ig=123"));
+    expect(await res.text()).toBe("ok");
+    expect(pedidos).toHaveLength(0);
+  });
+
   it("rechaza eventos sin la firma de Meta", async () => {
     const res = await pedir(new Request("http://agente/webhook", { method: "POST", headers: { "x-hub-signature-256": "sha256=abc" }, body: "{}" }));
     expect(res.status).toBe(401);

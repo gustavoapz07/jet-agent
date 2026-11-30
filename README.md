@@ -148,15 +148,19 @@ Para ver qué respondería el agente a eventos de Meta, corre `npm run dev` en u
 
 ## Actualizar si ya lo tenías instalado
 
+Desde la misma carpeta donde lo instalaste:
+
 ```bash
+git stash
 git pull
+git stash pop
 npm install
-npm run migrar
-npm run deploy
-npm run deploy:panel
+npm run instalar
 ```
 
-`npm run migrar` crea las tablas nuevas en tu base de Cloudflare, así que va antes de subir el agente. Si no, el agente igual responde, pero sin la protección contra avisos repetidos.
+El `git stash` guarda un momento tus `wrangler.jsonc`, que tienen el id de tu base y tus datos de Access, para que no choquen con los nuevos. Si `git stash pop` avisa de un conflicto, deja la versión nueva del archivo y conserva tus valores.
+
+El instalador crea las tablas nuevas y sube el agente y el panel. Tus piezas, tu configuración y tu clave no se tocan.
 
 ## Si algo no funciona
 
