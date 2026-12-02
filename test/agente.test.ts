@@ -96,7 +96,15 @@ describe("comentarios", () => {
     const pedidos = simularMeta();
     await procesar(comentario("C1", "webs"), envAgente({ DRY_RUN: "true" }));
     expect(pedidos).toHaveLength(0);
-    expect(await actividad()).toHaveLength(1);
+    expect(await actividad()).toMatchObject([{ resultado: "prueba" }]);
+  });
+
+  it("lo del modo prueba no cuenta como respondido: al apagarlo, a esa persona sí le responde", async () => {
+    await crearRegla();
+    const pedidos = simularMeta();
+    await procesar(comentario("C1", "webs"), envAgente({ DRY_RUN: "true" }));
+    await procesar(comentario("C2", "webs"), envAgente());
+    expect(pedidos.map((p) => p.ruta)).toEqual(["17841400000000000/messages", "C2/replies"]);
   });
 });
 

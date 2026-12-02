@@ -44,9 +44,15 @@ export function HojaConfiguracion() {
   const [form, setForm] = useState({ appId: "", secretoApp: "", token: "", urlAgente: "", dryRun: true, utcOffset: -5, retencionDias: 180 });
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [prueba, setPrueba] = useState<ResultadoPrueba | null>(null);
+  const [idCuenta, setIdCuenta] = useState("");
   const [webhook, setWebhook] = useState<ResultadoWebhook | { error: string } | null>(null);
 
-  const llenar = (e: EstadoConfig) =>
+  // La configuración con la que se llenó el formulario: al guardar solo se manda lo que cambió desde ahí,
+  // así un formulario abierto hace rato no pisa lo que se cambió en otro lado (por ejemplo, el modo prueba)
+  const [base, setBase] = useState<EstadoConfig | null>(null);
+
+  const llenar = (e: EstadoConfig) => {
+    setBase(e);
     setForm({
       appId: e.appId || "",
       secretoApp: "",
@@ -56,6 +62,7 @@ export function HojaConfiguracion() {
       utcOffset: Number.isFinite(e.utcOffset) ? e.utcOffset : -5,
       retencionDias: Number.isFinite(e.retencionDias) ? e.retencionDias : 180,
     });
+  };
 
   useEffect(() => {
     if (!abierta) return;
@@ -66,7 +73,16 @@ export function HojaConfiguracion() {
 
   /** Guarda el formulario y deja la configuración nueva en pantalla. */
   async function guardar(extra: DatosConfigForm = {}) {
-    const nueva = await api.guardarConfig({ ...form, ...extra });
+    const b = base;
+    const cambios: DatosConfigForm = {};
+    if (form.token) cambios.token = form.token;
+    if (form.secretoApp) cambios.secretoApp = form.secretoApp;
+    if (!b || form.appId !== (b.appId || "")) cambios.appId = form.appId;
+    if (!b || form.urlAgente !== (b.urlAgente || "")) cambios.urlAgente = form.urlAgente;
+    if (!b || form.dryRun !== b.dryRun) cambios.dryRun = form.dryRun;
+    if (!b || form.utcOffset !== b.utcOffset) cambios.utcOffset = form.utcOffset;
+    if (!b || form.retencionDias !== b.retencionDias) cambios.retencionDias = form.retencionDias;
+    const nueva = await api.guardarConfig({ ...cambios, ...extra });
     config.value = nueva;
     llenar(nueva);
     return nueva;
@@ -107,6 +123,15 @@ export function HojaConfiguracion() {
       } else avisar("El token funciona");
     });
 
+  const usarId = () =>
+    conBoton("cuenta", async () => {
+      const nueva = await api.usarCuenta(idCuenta);
+      config.value = nueva;
+      olvidarPosts();
+      setPrueba(null);
+      avisar(`Listo, el agente usa @${nueva.cuenta?.username || nueva.cuenta?.id}`);
+    });
+
   const generar = () =>
     conBoton("generar", async () => {
       if (c?.verifyToken.valor && !confirm("Si ya conectaste el webhook con el token actual, vas a tener que conectarlo otra vez. ¿Lo cambio?")) return;
@@ -132,7 +157,7 @@ export function HojaConfiguracion() {
       try {
         const r = await api.conectarWebhook();
         setWebhook(r);
-        avisar(r.ok ? "Webhook conectado" : "Una parte no se pudo conectar", r.ok ? {} : { tipo: "error" });
+        avisar(r.completo ? "Webhook conectado" : "Una parte no se pudo conectar, revisa abajo", r.completo ? {} : { tipo: "error" });
       } catch (e) {
         setWebhook({ error: e instanceof Error ? e.message : String(e) });
         throw e;
@@ -254,13 +279,32 @@ export function HojaConfiguracion() {
               </div>
             )}
             {avisos.length > 0 && <div class="cfg-alerta">{avisos.join(" ")}</div>}
+            {prueba && !prueba.cuentas.length && (
+              <>
+                <label class="cfg-etiqueta" for="cf-cuenta-id">ID de tu cuenta de Instagram</label>
+                <div class="cfg-fila">
+                  <input
+                    class="campo-texto"
+                    id="cf-cuenta-id"
+                    inputMode="numeric"
+                    autocomplete="off"
+                    placeholder="Ej.: 17841400000000000"
+                    value={idCuenta}
+                    onInput={(e) => setIdCuenta(e.currentTarget.value.trim())}
+                  />
+                  <button type="button" class="boton chico" disabled={!!ocupado || !idCuenta} onClick={usarId}>
+                    {ocupado === "cuenta" ? "Revisando…" : "Usar esta cuenta"}
+                  </button>
+                </div>
+              </>
+            )}
           </section>
 
           <section class="cfg-paso">
             <div class="cfg-cabeza">
               <h3>4. Webhook</h3>
               {webhook ? (
-                "error" in webhook ? <Estado ok={false} si="" no="No conectado" /> : <Estado ok={webhook.ok} si="Conectado" no="Revisa abajo" />
+                "error" in webhook ? <Estado ok={false} si="" no="No conectado" /> : <Estado ok={webhook.completo} si="Conectado" no="Revisa abajo" />
               ) : (
                 <Estado ok={c.verifyToken.valor && form.urlAgente} si="Listo para conectar" no="Falta" />
               )}

@@ -126,6 +126,8 @@ function Lista({ filas, error, resaltarDesde }: { filas: FilaActividad[] | null;
                     <Icono id="i-check" />
                     Respondido
                   </div>
+                ) : a.resultado === "prueba" ? (
+                  <div class="estado prueba">Modo prueba: no se le mandó nada</div>
                 ) : (
                   <div class="estado error">
                     <Icono id="i-alerta" />

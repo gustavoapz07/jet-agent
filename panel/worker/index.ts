@@ -63,6 +63,10 @@ api.put("/config", async (c) => c.json(await c.env.AGENTE.guardarConfig(await cu
 api.post("/config/probar", async (c) => c.json(await c.env.AGENTE.probarConexion()));
 api.post("/config/verify-token", async (c) => c.json(await c.env.AGENTE.generarVerifyToken()));
 api.post("/config/webhook", async (c) => c.json(await c.env.AGENTE.conectarWebhook()));
+api.post("/config/cuenta", async (c) => {
+  const d = (await cuerpo(c)) as { id?: unknown } | null;
+  return c.json(await c.env.AGENTE.usarCuenta(String(d?.id ?? "")));
+});
 
 api.get("/reglas", async (c) => c.json(await listarReglas(c.env.DB, c.get("horas"))));
 api.post("/reglas", async (c) => guardarRegla(c, null));
@@ -85,7 +89,7 @@ api.get("/resumen", async (c) => {
   const horas = c.get("horas");
   const { results } = await c.env.DB.prepare(
     "SELECT date(fecha, ?) AS dia, COUNT(*) AS total, SUM(resultado = 'error') AS errores " +
-      "FROM actividad WHERE fecha >= datetime('now', '-15 days') GROUP BY dia"
+      "FROM actividad WHERE resultado != 'prueba' AND fecha >= datetime('now', '-15 days') GROUP BY dia"
   )
     .bind(desfase(horas))
     .all<DiaResumen>();
@@ -133,10 +137,10 @@ async function listarReglas(db: D1Database, horas: number): Promise<ReglaConStat
     db.prepare(
       "SELECT regla_id, COUNT(*) AS total, SUM(canal = 'comentario') AS comentarios, SUM(canal = 'dm') AS dms, " +
         "SUM(resultado = 'error') AS errores, MAX(fecha) AS ultima, " +
-        "SUM(fecha >= datetime('now', '-7 days')) AS semana FROM actividad GROUP BY regla_id"
+        "SUM(fecha >= datetime('now', '-7 days')) AS semana FROM actividad WHERE resultado != 'prueba' GROUP BY regla_id"
     ),
     db
-      .prepare("SELECT regla_id, date(fecha, ?) AS dia, COUNT(*) AS total FROM actividad WHERE fecha >= datetime('now', '-8 days') GROUP BY regla_id, dia")
+      .prepare("SELECT regla_id, date(fecha, ?) AS dia, COUNT(*) AS total FROM actividad WHERE resultado != 'prueba' AND fecha >= datetime('now', '-8 days') GROUP BY regla_id, dia")
       .bind(desfase(horas)),
   ]);
   const porRegla: Record<number, Stats> = Object.fromEntries((stats.results as Stats[]).map((s) => [s.regla_id, s]));

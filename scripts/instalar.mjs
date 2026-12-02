@@ -34,6 +34,13 @@ function wrangler(args, { entrada, mostrar = false } = {}) {
 function fallar(mensaje, detalle) {
   console.error(`\nNo se pudo seguir: ${mensaje}`);
   if (detalle) console.error(detalle.trim().split("\n").slice(-15).join("\n"));
+  // Cuenta nueva de Cloudflare: Wrangler no puede preguntar desde el instalador, así que hay que crear el subdominio a mano
+  if (detalle && /workers\.dev subdomain|workers\/onboarding/i.test(detalle)) {
+    console.error(`
+Tu cuenta de Cloudflare todavía no tiene un subdominio workers.dev (pasa con las cuentas nuevas).
+Créalo una vez en el dashboard de Cloudflare: Workers & Pages → elige tu subdominio (el link de arriba
+también te lleva). Después vuelve a correr npm run instalar.`);
+  }
   console.error("\nArregla eso y vuelve a correr npm run instalar. Lo que ya quedó hecho no se repite.");
   process.exit(1);
 }

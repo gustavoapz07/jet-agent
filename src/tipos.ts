@@ -120,7 +120,9 @@ export interface ResultadoPrueba {
 }
 
 export interface ResultadoWebhook {
-  ok: boolean;
+  ok: true;
+  /** true si salieron todos los pasos */
+  completo: boolean;
   pasos: { paso: string; ok: boolean; detalle: string | null }[];
 }
 
@@ -154,7 +156,8 @@ export interface FilaActividad {
   usuario: string | null;
   usuario_id: string | null;
   texto: string | null;
-  resultado: "ok" | "error";
+  /** "prueba": en modo prueba, no se le mandó nada a Meta */
+  resultado: "ok" | "error" | "prueba";
   detalle: string | null;
   pieza: string | null;
   palabras: string | null;

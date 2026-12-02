@@ -8,14 +8,12 @@ import { type DatosConfig, esquemaConfig, primerError } from "./esquemas";
 import type { CuentaInstagram, EnvAgente, EstadoConfig, Fallo, Post, ResultadoPrueba, ResultadoWebhook } from "./tipos";
 import { hmacHex } from "./webhook";
 
-const PERMISOS = [
-  "instagram_basic",
-  "instagram_manage_comments",
-  "instagram_manage_messages",
-  "pages_show_list",
-  "pages_read_engagement",
-  "pages_manage_metadata",
-];
+// Los de Instagram siempre hacen falta. Los de páginas solo si la cuenta se conecta a través de una página de Facebook.
+const PERMISOS_INSTAGRAM = ["instagram_basic", "instagram_manage_comments", "instagram_manage_messages"];
+const PERMISOS_PAGINA = ["pages_show_list", "pages_read_engagement", "pages_manage_metadata"];
+
+const A_MANO_CUENTA =
+  "También lo puedes hacer en tu app de Meta: Casos de uso → API de Instagram → Genera identificadores de acceso, y enciende «Suscripción a webhook» en tu cuenta.";
 
 const mensaje = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -105,9 +103,9 @@ export class AgenteRPC extends WorkerEntrypoint<EnvAgente> {
     const env = await conConfig(this.env, { fresca: true });
     if (!env.IG_ACCESS_TOKEN) return { ok: false, error: "Primero pega el token" };
     const v = env.GRAPH_VERSION || "v23.0";
-    const pedir = async (u: string): Promise<{ ok: boolean; datos: any }> => {
+    const pedir = async (u: string, conToken = true): Promise<{ ok: boolean; datos: any }> => {
       try {
-        const r = await fetch(u, { headers: { Authorization: `Bearer ${env.IG_ACCESS_TOKEN}` } });
+        const r = await fetch(u, conToken ? { headers: { Authorization: `Bearer ${env.IG_ACCESS_TOKEN}` } } : undefined);
         return { ok: r.ok, datos: await r.json().catch(() => ({})) };
       } catch (e) {
         return { ok: false, datos: { error: { message: String(e) } } };
@@ -125,15 +123,50 @@ export class AgenteRPC extends WorkerEntrypoint<EnvAgente> {
         const ig = p.instagram_business_account;
         if (ig) resultado.cuentas.push({ id: ig.id, username: ig.username || null, foto: ig.profile_picture_url || null, pageId: p.id, pagina: p.name });
       }
-      if (!resultado.cuentas.length) {
-        resultado.avisos.push(
-          "El token funciona, pero no ve ninguna página con una cuenta de Instagram conectada. Revisa que el usuario del sistema tenga asignadas tu página y tu cuenta."
+
+      // Lo que Meta dice del token: sus permisos y, en cada permiso, a qué cuentas aplica.
+      // Así se encuentra la cuenta aunque no haya página de Facebook (inicio de sesión unificado o usuario del sistema sin página).
+      let permisosDados: Set<string> | null = null;
+      if (env.META_APP_ID && env.IG_APP_SECRET) {
+        const d = await pedir(
+          `https://graph.facebook.com/${v}/debug_token?input_token=${encodeURIComponent(env.IG_ACCESS_TOKEN)}` +
+            `&access_token=${encodeURIComponent(`${env.META_APP_ID}|${env.IG_APP_SECRET}`)}`,
+          false
         );
+        const info = d.ok ? d.datos?.data : null;
+        if (info?.is_valid) {
+          permisosDados = new Set<string>(info.scopes ?? []);
+          if (!resultado.cuentas.length) {
+            const ids = new Set<string>();
+            for (const g of info.granular_scopes ?? []) {
+              if (String(g.scope).startsWith("instagram_")) for (const id of g.target_ids ?? []) ids.add(String(id));
+            }
+            for (const id of [...ids].slice(0, 20)) {
+              const c = await pedir(`https://graph.facebook.com/${v}/${id}?fields=id,username,profile_picture_url`);
+              if (c.ok && c.datos?.id) {
+                resultado.cuentas.push({ id: String(c.datos.id), username: c.datos.username || null, foto: c.datos.profile_picture_url || null, pageId: null, pagina: null });
+              }
+            }
+          }
+        }
       }
-      const permisos = await pedir(`https://graph.facebook.com/${v}/me/permissions`);
-      if (permisos.ok) {
-        const dados = new Set((permisos.datos.data ?? []).filter((x: any) => x.status === "granted").map((x: any) => x.permission));
-        if (dados.size) resultado.permisosFaltantes = PERMISOS.filter((p) => !dados.has(p));
+      if (!permisosDados) {
+        const permisos = await pedir(`https://graph.facebook.com/${v}/me/permissions`);
+        if (permisos.ok) {
+          const dados = (permisos.datos.data ?? []).filter((x: any) => x.status === "granted").map((x: any) => String(x.permission));
+          if (dados.length) permisosDados = new Set(dados);
+        }
+      }
+      if (permisosDados) {
+        const necesarios = resultado.cuentas.some((c) => c.pageId) ? [...PERMISOS_INSTAGRAM, ...PERMISOS_PAGINA] : PERMISOS_INSTAGRAM;
+        resultado.permisosFaltantes = necesarios.filter((p) => !permisosDados.has(p));
+      }
+
+      if (!resultado.cuentas.length) {
+        // Pasa con el token que genera la app sin página de Facebook: Meta no dice de qué cuenta es, así que se pega el ID
+        resultado.avisos.push(
+          "El token funciona, pero Meta no dice de qué cuenta es (pasa cuando no hay página de Facebook). Pega abajo el ID de tu cuenta: sale debajo de su nombre en tu app de Meta, en Casos de uso → API de Instagram → Genera identificadores de acceso."
+        );
       }
     } else {
       const ig = await pedir(`https://graph.instagram.com/${v}/me?fields=user_id,username,profile_picture_url`);
@@ -154,6 +187,28 @@ export class AgenteRPC extends WorkerEntrypoint<EnvAgente> {
       if (!r.ok) resultado.avisos.push("La clave secreta de la app no corresponde a este token. Cópiala otra vez desde Configuración → Básica en tu app de Meta.");
     }
     return resultado;
+  }
+
+  /** Usa la cuenta con este ID (el que muestra Meta), después de confirmar con Meta que el token la puede manejar. */
+  async usarCuenta(id: string): Promise<EstadoConfig | Fallo> {
+    if (!/^\d{5,25}$/.test(String(id ?? "").trim())) return { ok: false, error: "El ID de la cuenta son solo números" };
+    const env = await conConfig(this.env, { fresca: true });
+    if (!env.IG_ACCESS_TOKEN) return { ok: false, error: "Primero pega el token" };
+    const r = await graph<{ id?: string; username?: string }>(
+      { ...env, GRAPH_HOST: "graph.facebook.com" },
+      "GET",
+      `${String(id).trim()}?fields=id,username`
+    );
+    if (!r.ok || !r.data?.id) {
+      return { ok: false, error: "Meta no deja usar esa cuenta con este token: " + (r.error || "revisa el ID") };
+    }
+    await guardarConfig(this.env, {
+      IG_USER_ID: String(r.data.id),
+      IG_USERNAME: r.data.username ? r.data.username.slice(0, 60) : null,
+      PAGE_ID: null,
+      GRAPH_HOST: "graph.facebook.com",
+    });
+    return this.estadoConfig();
   }
 
   /**
@@ -219,13 +274,23 @@ export class AgenteRPC extends WorkerEntrypoint<EnvAgente> {
         }
         pasos.push({ paso: "Suscribir tu página", ok, detalle });
       }
-    } else {
+    } else if (env.IG_USER_ID) {
+      // Sin página (inicio de sesión unificado): la suscripción se pide directo sobre la cuenta de Instagram
+      const r3 = await pedir(`https://graph.facebook.com/${v}/${env.IG_USER_ID}/subscribed_apps`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${env.IG_ACCESS_TOKEN}` },
+        body: new URLSearchParams({ subscribed_fields: "comments,messages" }),
+      });
+      const ok = r3.ok && r3.datos.success !== false;
       pasos.push({
         paso: "Suscribir tu cuenta",
-        ok: false,
-        detalle: "No hay página guardada. Con un token de inicio de sesión de Instagram, esta parte se hace en el panel de Meta.",
+        ok,
+        detalle: ok ? null : `${r3.datos.error?.message || "Meta no respondió"}. ${A_MANO_CUENTA}`,
       });
+    } else {
+      pasos.push({ paso: "Suscribir tu cuenta", ok: false, detalle: `Primero elige tu cuenta en el paso 3. ${A_MANO_CUENTA}` });
     }
-    return { ok: pasos.every((p) => p.ok), pasos };
+    // ok: true siempre que se haya podido intentar, para que el panel muestre qué pasó en cada paso
+    return { ok: true, completo: pasos.every((p) => p.ok), pasos };
   }
 }

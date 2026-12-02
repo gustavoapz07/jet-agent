@@ -43,9 +43,10 @@ Las claves de Meta solo las usa el agente. Cuando el panel necesita tus posts o 
 
 ## Lo que necesitas
 
-- Una cuenta de Instagram profesional (de empresa o de creador) conectada a una página de Facebook.
+- Una cuenta de Instagram profesional (de empresa o de creador). No hace falta página de Facebook.
+- Una cuenta de Meta para desarrolladores ([developers.facebook.com](https://developers.facebook.com)), con la misma cuenta de Facebook con la que manejas tu portafolio comercial.
 - Una cuenta de Cloudflare. Con la gratis alcanza.
-- Node.js 20 o más nuevo.
+- Node.js 20 o más nuevo y Git.
 - Media hora y paciencia con Meta. La parte de Meta es la más enredada, no el código.
 
 Son tres pasos: crear la app en Meta, correr el instalador y terminar de configurar en el panel.
@@ -54,16 +55,25 @@ Son tres pasos: crear la app en Meta, correr el instalador y terminar de configu
 
 Esto es lo único que no se puede hacer desde el panel, porque Meta solo lo deja hacer en su web. Además cambia los nombres de los menús seguido, así que si algo no se llama igual, busca lo que más se parezca.
 
-1. Entra a [developers.facebook.com](https://developers.facebook.com), crea una app de tipo empresa y conéctala a tu portafolio comercial.
-2. Agrégale el producto de Instagram, con la API que usa el inicio de sesión de Facebook.
-3. En la configuración de tu portafolio crea un **usuario del sistema**, asígnale la app, tu página y tu cuenta de Instagram, y genera un token con estos permisos: `instagram_basic`, `instagram_manage_comments`, `instagram_manage_messages`, `pages_show_list`, `pages_read_engagement` y `pages_manage_metadata`. Ese token no se vence, por eso lo recomiendo. Guárdalo, que lo vas a pegar en el panel.
-4. Ten a mano el **identificador de la app** (sale arriba en el panel de tu app) y la **clave secreta** (Configuración → Básica).
-5. En la app de Instagram, en tu celular: Configuración → Mensajes → Herramientas conectadas, y activa el permiso para que las apps accedan a tus mensajes. Sin eso los DMs no llegan.
-6. Para que el agente le responda a cualquier persona y no solo a ti, la app tiene que estar publicada (en modo Live). Para eso Meta te pide un link a una política de privacidad.
+1. En [developers.facebook.com](https://developers.facebook.com) toca **Crear aplicación**. Ponle un nombre, elige el caso de uso **Administrar mensajes y contenido en Instagram** y conéctala a tu portafolio comercial.
+2. En **Roles de la aplicación → Roles → Añadir personas**, elige **Evaluador de Instagram** y escribe tu cuenta. Después acepta la invitación desde Instagram: en tu perfil, Configuración → Apps y sitios web (en la web, Configuración → Permisos de sitios web) → Invitaciones de tester.
+3. En **Casos de uso → Personalizar → API setup with Unified login**:
+   - En «Configura tu aplicación», toca **Crear nueva configuración** si no hay ninguna.
+   - En «Genera identificadores de acceso», tu cuenta ya sale en la lista (si no, toca «Añadir cuenta»). Toca **Generar identificador**, revisa que la ventana diga tu cuenta y copia el token. Guárdalo, que lo vas a pegar en el panel.
+4. Ten a mano el **identificador de la app** (sale arriba en el panel de tu app) y la **clave secreta** (Configuración de la aplicación → Información básica).
+5. En la app de Instagram, en tu celular: Configuración y actividad → Mensajes y respuestas a historias → **Controles de mensajes** → Herramientas conectadas, y activa **Permitir acceso a los mensajes**. Solo sale en cuentas profesionales.
+
+No hace falta publicar la app. Así, sin publicar, mi agente le responde a cualquier persona que escriba la palabra, no solo a las cuentas con rol en la app.
+
+Si tu cuenta de Instagram está conectada a una página de Facebook, también sirve el camino viejo: un **usuario del sistema** en tu portafolio con la app, la página y la cuenta asignadas, y un token con `instagram_basic`, `instagram_manage_comments`, `instagram_manage_messages`, `pages_show_list`, `pages_read_engagement` y `pages_manage_metadata`.
 
 ## Paso 2: el instalador
 
+Descarga el proyecto y entra a la carpeta:
+
 ```bash
+git clone https://github.com/gustavoapz07/jet-agent.git
+cd jet-agent
 npm install
 npm run instalar
 ```
@@ -89,12 +99,12 @@ Abre el panel y toca **Configuración**. Son cuatro pasos y cada uno te dice si 
 
 1. **Tu app de Meta:** pegas el identificador y la clave secreta.
 2. **Token de acceso:** pegas el token y le das a «Guardar y probar conexión». Ahí mismo te avisa si el token no sirve, si le falta algún permiso o si la clave secreta no corresponde.
-3. **Tu cuenta de Instagram:** te salen las cuentas que ve el token y tocas la tuya. Si hay una sola, queda elegida sola.
-4. **Webhook:** le das a «Conectar el webhook en Meta». El panel genera el token de verificación, le dice a Meta a dónde mandar los comentarios y los DMs, y suscribe tu página. Si alguna parte falla, te muestra el error de Meta. En ese caso puedes hacerlo a mano en tu app de Meta, en la parte de webhooks de Instagram: pegas la dirección del agente con `/webhook` al final, el token de verificación que te muestra el panel, te suscribes a `comments` y `messages` y enciendes la suscripción de tu cuenta.
+3. **Tu cuenta de Instagram:** te salen las cuentas que ve el token y tocas la tuya. Si hay una sola, queda elegida sola. Con el token del paso 1 (sin página de Facebook), Meta no dice de qué cuenta es: el panel te pide el **ID de tu cuenta**, que sale debajo de su nombre en «Genera identificadores de acceso». Lo pegas, tocas «Usar esta cuenta» y el agente revisa con Meta que la pueda manejar.
+4. **Webhook:** le das a «Conectar el webhook en Meta». El panel genera el token de verificación, le dice a Meta a dónde mandar los comentarios y los DMs, y suscribe tu cuenta (o tu página, si entraste por el camino viejo). Te muestra cómo salió cada paso y, si alguno falla, el error de Meta. Lo que falle lo puedes hacer a mano en tu app de Meta, en Casos de uso → API de Instagram: en «Configura los webhooks» pegas la dirección del agente con `/webhook` al final y el token de verificación que te muestra el panel, y te suscribes a `comments` y `messages`; en «Genera identificadores de acceso» enciendes la **Suscripción a webhook** de tu cuenta.
 
 En Configuración también eliges cuánto tiempo se guarda la actividad (6 meses por defecto). Lo más viejo se borra solo cada día. Si se borra el registro de alguien a quien ya se le respondió, el agente le puede volver a responder.
 
-El agente arranca en **modo prueba**: recibe todo pero no le responde a nadie, solo deja escrito lo que haría. Corre `npm run logs`, comenta tu palabra desde otra cuenta y mira qué sale. Cuando lo veas bien, apaga el modo prueba en Configuración y listo, no hay que volver a subir nada.
+El agente arranca en **modo prueba**: recibe todo pero no le responde a nadie, solo deja escrito lo que haría. Corre `npm run logs`, comenta tu palabra desde otra cuenta y mira qué sale. En Actividad queda como «Modo prueba» y no cuenta como respondido, así que cuando apagues el modo prueba esa misma cuenta sí recibe la respuesta. Cuando lo veas bien, apaga el modo prueba en Configuración y listo, no hay que volver a subir nada.
 
 ### Sobre dónde quedan tus claves
 
@@ -165,11 +175,13 @@ El instalador crea las tablas nuevas y sube el agente y el panel. Tus piezas, tu
 ## Si algo no funciona
 
 - **El panel dice que falta `CLAVE_CONFIG`:** corre `npm run instalar` otra vez, que la crea.
-- **«Probar conexión» dice que Meta no aceptó el token:** cópialo otra vez completo. Si lo generaste hace rato y no era de usuario del sistema, puede que se haya vencido.
+- **«Probar conexión» dice que Meta no aceptó el token:** cópialo otra vez completo. Si lo generaste hace rato, puede que se haya vencido: genera uno nuevo.
 - **Meta dice que no pudo validar la URL del webhook:** revisa que la dirección del agente sea la correcta, sin nada después de `.workers.dev`.
 - **En los registros sale «firma inválida»:** la clave secreta que pegaste no es de la app que tiene el webhook.
 - **Los comentarios funcionan pero los DMs no llegan:** casi siempre falta activar el permiso de mensajes en la app de Instagram (el punto 5 del paso 1).
-- **Solo te responde cuando comentas tú:** la app todavía está en modo desarrollo.
+- **«Usar esta cuenta» dice que Meta no deja usarla:** revisa que el ID sea el de la misma cuenta con la que generaste el token, en la misma app.
+- **El instalador dice que falta un subdominio workers.dev:** pasa con las cuentas nuevas de Cloudflare. Entra a Workers & Pages en el dashboard, elige tu subdominio y corre `npm run instalar` otra vez.
+- **No llega nada, ni a los registros:** revisa que la «Suscripción a webhook» de tu cuenta esté encendida en tu app de Meta (Casos de uso → API de Instagram → Genera identificadores de acceso).
 
 ## Lo que no hace
 

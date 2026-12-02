@@ -56,4 +56,5 @@ export const api = {
   probarConexion: () => pedir<ResultadoPrueba>("config/probar", { method: "POST" }),
   generarVerifyToken: () => pedir<EstadoConfig>("config/verify-token", { method: "POST" }),
   conectarWebhook: () => pedir<ResultadoWebhook>("config/webhook", { method: "POST" }),
+  usarCuenta: (id: string) => pedir<EstadoConfig>("config/cuenta", { method: "POST", body: { id } }),
 };

@@ -147,7 +147,7 @@ async function primeraVez(env: EnvConConfig, id: string) {
   return true;
 }
 
-/** ¿Ya le llegó la respuesta de esta pieza a esta persona, por comentario o por DM? */
+/** ¿Ya le llegó la respuesta de esta pieza a esta persona, por comentario o por DM? (lo del modo prueba no cuenta) */
 async function yaRespondido(env: EnvConConfig, reglaId: number, usuarioId: string | null, nombres: string[] = []) {
   const condiciones: string[] = [];
   const valores: (string | number)[] = [reglaId];
@@ -185,7 +185,8 @@ async function registrar(
     await env.DB.prepare(
       "INSERT INTO actividad (regla_id, canal, usuario, usuario_id, texto, resultado, detalle) VALUES (?, ?, ?, ?, ?, ?, ?)"
     )
-      .bind(reglaId, canal, usuario, usuarioId || null, texto.slice(0, 200), errores.length ? "error" : "ok", errores.join(" · ") || null)
+      // En modo prueba queda como "prueba": así, al apagarlo, a esa persona sí se le responde
+      .bind(reglaId, canal, usuario, usuarioId || null, texto.slice(0, 200), errores.length ? "error" : env.DRY_RUN === "true" ? "prueba" : "ok", errores.join(" · ") || null)
       .run();
   } catch (e) {
     console.error("No se pudo registrar la actividad:", e);
