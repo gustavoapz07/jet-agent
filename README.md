@@ -4,6 +4,8 @@ Seguro ya lo has visto: alguien comenta «WEBS» en un post y al ratico le llega
 
 Lo armé para mi cuenta y ya lo tengo funcionando en real, así que lo dejo aquí por si a ti también te sirve. Corre en Cloudflare Workers y, para el uso de una cuenta normal, entra en el plan gratis.
 
+**Pruébalo antes de instalarlo en [jet-agent.pages.dev](https://jet-agent.pages.dev):** escribes un comentario y ves qué contesta.
+
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/gustavoapz07/jet-agent)
 
 El botón lo instala en tu cuenta de Cloudflare desde el navegador, sin terminal. Abajo está [cómo](#paso-1-instálalo).
