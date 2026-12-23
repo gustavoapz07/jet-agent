@@ -1,12 +1,14 @@
 // Panel de automatizaciones del agente de Instagram.
-// Va detrás de Cloudflare Access y además cada pedido se verifica con el JWT que pone Access,
-// también los archivos de la interfaz (por eso "run_worker_first" en panel/wrangler.jsonc).
+// Corre en el mismo Worker que el agente (src/index.ts le pasa todo lo que no es /webhook).
+// La interfaz la puede abrir cualquiera, pero no trae datos: todo /api pide haber entrado con la contraseña.
 
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { filaARegla, normalizar } from "../../src/compartido";
 import { esquemaEstado, esquemaRegla, primerError } from "../../src/esquemas";
+import { AgenteRPC } from "../../src/rpc";
 import type { DiaResumen, FilaActividad, FilaRegla, ReglaConStats } from "../../src/tipos";
-import { autenticar } from "./access";
+import { anotarIntento, claveCorrecta, crearSesion, DIAS_SESION, huellaDe, olvidarIntentos, problemaClave, sesionValida } from "./sesion";
 import type { EnvPanel, Variables } from "./tipos";
 
 type Contexto = { Bindings: EnvPanel; Variables: Variables };
@@ -23,18 +25,10 @@ const SEGURIDAD: Record<string, string> = {
     "font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 };
 
-// 1) Nadie pasa sin Access
-app.use(async (c, next) => {
-  const usuario = await autenticar(c.req.raw, c.env);
-  if (!usuario) return c.text("Acceso denegado. Este panel solo abre a través de Cloudflare Access.", 403);
-  c.set("usuario", usuario);
-  await next();
-});
-
-// 2) Los cambios exigen un encabezado propio: un sitio ajeno no puede mandarlo sin permiso (CORS)
+// 1) Los cambios exigen un encabezado propio: un sitio ajeno no puede mandarlo sin permiso (CORS)
 app.use("/api/*", async (c, next) => {
   if (c.req.method !== "GET" && c.req.header("x-panel") !== "1") return error(c, 403, "Pedido no permitido");
-  c.set("horas", await zonaHoraria(c.env));
+  c.header("cache-control", "no-store");
   await next();
 });
 
@@ -47,25 +41,55 @@ app.onError((e, c) => {
 
 const api = app.basePath("/api");
 
-api.get("/yo", (c) => c.json({ email: c.get("usuario") }));
+// 2) Lo único que se puede pedir sin haber entrado
+api.get("/sesion", async (c) => c.json({ dentro: await estaDentro(c), problema: problemaClave(c.env) }));
+
+api.post("/sesion", async (c) => {
+  if (problemaClave(c.env)) return error(c, 403, "Primero configura CLAVE_PANEL en Cloudflare");
+  const clave = (await cuerpo(c))?.clave;
+  if (typeof clave !== "string" || !clave || clave.length > 500) return error(c, 400, "Escribe la contraseña");
+  const huella = await huellaDe(c.env, c.req.header("cf-connecting-ip") || "local");
+  const espera = await anotarIntento(c.env.DB, huella);
+  if (espera) {
+    c.header("retry-after", String(espera));
+    return error(c, 429, `Demasiados intentos. Prueba otra vez en ${Math.ceil(espera / 60)} min.`);
+  }
+  if (!(await claveCorrecta(c.env, clave))) return error(c, 401, "Esa no es la contraseña");
+  await olvidarIntentos(c.env.DB, huella);
+  const { nombre, opciones } = cookieDe(c);
+  setCookie(c, nombre, await crearSesion(c.env), { ...opciones, httpOnly: true, sameSite: "Strict", maxAge: DIAS_SESION * 86400 });
+  return c.json({ ok: true });
+});
+
+api.delete("/sesion", (c) => {
+  const { nombre, opciones } = cookieDe(c);
+  deleteCookie(c, nombre, opciones);
+  return c.json({ ok: true });
+});
+
+// 3) De aquí para abajo, nadie pasa sin la contraseña
+api.use("*", async (c, next) => {
+  if (!(await estaDentro(c))) return error(c, 401, "Entra con tu contraseña");
+  c.set("agente", new AgenteRPC(c.executionCtx as ExecutionContext, c.env));
+  c.set("horas", await zonaHoraria(c.env));
+  await next();
+});
 
 // Configuración: todo pasa por el agente, que es el único que maneja las claves
 api.get("/config", async (c) => {
-  const estado = await c.env.AGENTE.estadoConfig();
-  // Si el agente todavía no sabe su dirección, se adivina desde la del panel (jet-agent-panel.x → jet-agent.x)
-  const host = new URL(c.req.url).hostname;
-  if (!estado.urlAgente && host.startsWith("jet-agent-panel.")) {
-    estado.urlAgenteSugerida = `https://jet-agent.${host.slice("jet-agent-panel.".length)}`;
-  }
+  const estado = await c.get("agente").estadoConfig();
+  // El agente vive en la misma dirección que el panel
+  const url = new URL(c.req.url);
+  if (!estado.urlAgente && url.protocol === "https:") estado.urlAgenteSugerida = url.origin;
   return c.json(estado);
 });
-api.put("/config", async (c) => c.json(await c.env.AGENTE.guardarConfig(await cuerpo(c))));
-api.post("/config/probar", async (c) => c.json(await c.env.AGENTE.probarConexion()));
-api.post("/config/verify-token", async (c) => c.json(await c.env.AGENTE.generarVerifyToken()));
-api.post("/config/webhook", async (c) => c.json(await c.env.AGENTE.conectarWebhook()));
+api.put("/config", async (c) => c.json(await c.get("agente").guardarConfig(await cuerpo(c))));
+api.post("/config/probar", async (c) => c.json(await c.get("agente").probarConexion()));
+api.post("/config/verify-token", async (c) => c.json(await c.get("agente").generarVerifyToken()));
+api.post("/config/webhook", async (c) => c.json(await c.get("agente").conectarWebhook()));
 api.post("/config/cuenta", async (c) => {
   const d = (await cuerpo(c)) as { id?: unknown } | null;
-  return c.json(await c.env.AGENTE.usarCuenta(String(d?.id ?? "")));
+  return c.json(await c.get("agente").usarCuenta(String(d?.id ?? "")));
 });
 
 api.get("/reglas", async (c) => c.json(await listarReglas(c.env.DB, c.get("horas"))));
@@ -98,7 +122,7 @@ api.get("/resumen", async (c) => {
   return c.json({ dias });
 });
 
-api.get("/posts", async (c) => c.json(await c.env.AGENTE.posts(Number(c.req.query("limite")) || 24)));
+api.get("/posts", async (c) => c.json(await c.get("agente").posts(Number(c.req.query("limite")) || 24)));
 
 api.get("/actividad", async (c) => {
   const limite = Math.min(Number(c.req.query("limite")) || 50, 200);
@@ -165,7 +189,7 @@ async function listarReglas(db: D1Database, horas: number): Promise<ReglaConStat
   });
 }
 
-async function guardarRegla(c: import("hono").Context<Contexto>, id: number | null) {
+async function guardarRegla(c: Context<Contexto>, id: number | null) {
   const r = esquemaRegla.safeParse(await cuerpo(c));
   if (!r.success) return error(c, 400, primerError(r.error));
   const d = r.data;
@@ -222,11 +246,19 @@ async function guardarRegla(c: import("hono").Context<Contexto>, id: number | nu
 
 // ---------- Utilidades ----------
 
-async function cuerpo(c: import("hono").Context<Contexto>): Promise<any> {
+/** El prefijo __Host- amarra la cookie a esta dirección, pero solo sirve con https (en local no hay). */
+function cookieDe(c: Context<Contexto>) {
+  const segura = new URL(c.req.url).protocol === "https:";
+  return { nombre: segura ? "__Host-jet" : "jet", opciones: { path: "/", secure: segura } };
+}
+
+const estaDentro = (c: Context<Contexto>) => sesionValida(c.env, getCookie(c, cookieDe(c).nombre));
+
+async function cuerpo(c: Context<Contexto>): Promise<any> {
   return c.req.json().catch(() => ({}));
 }
 
-function error(c: import("hono").Context<Contexto>, status: 400 | 403 | 404 | 409 | 500, mensaje: string) {
+function error(c: Context<Contexto>, status: 400 | 401 | 403 | 404 | 409 | 429 | 500, mensaje: string) {
   return c.json({ ok: false as const, error: mensaje }, status);
 }
 

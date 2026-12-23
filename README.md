@@ -4,6 +4,10 @@ Seguro ya lo has visto: alguien comenta «WEBS» en un post y al ratico le llega
 
 Lo armé para mi cuenta y ya lo tengo funcionando en real, así que lo dejo aquí por si a ti también te sirve. Corre en Cloudflare Workers y, para el uso de una cuenta normal, entra en el plan gratis.
 
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/gustavoapz07/jet-agent)
+
+El botón lo instala en tu cuenta de Cloudflare desde el navegador, sin terminal. Abajo está [cómo](#paso-1-instálalo).
+
 ## Qué hace
 
 Cada post tiene su palabra clave. Cuando alguien la escribe:
@@ -13,7 +17,7 @@ Cada post tiene su palabra clave. Cuando alguien la escribe:
 
 Si el comentario o el mensaje no trae ninguna palabra clave, el agente no hace nada. Esas conversaciones las sigues tú.
 
-Trae también un panel web donde creas las palabras, escribes los mensajes, eliges el post y ves quién escribió qué. Desde ese mismo panel conectas tu cuenta: pegas el token, eliges la cuenta y conectas el webhook, sin tocar archivos de configuración. El panel solo lo abres tú, porque va detrás de Cloudflare Access.
+Trae también un panel web donde creas las palabras, escribes los mensajes, eliges el post y ves quién escribió qué. Desde ese mismo panel conectas tu cuenta: pegas el token, eliges la cuenta y conectas el webhook, sin tocar archivos de configuración. El panel se abre con tu contraseña.
 
 ## Detalles que aprendí a la mala
 
@@ -25,35 +29,57 @@ Trae también un panel web donde creas las palabras, escribes los mensajes, elig
 
 ## Cómo está armado
 
-Todo está en TypeScript y corre en Cloudflare Workers.
+Todo está en TypeScript y corre en un solo Worker de Cloudflare.
 
 | Parte | Dónde | Qué hace |
 |---|---|---|
 | Agente | `src/` | Recibe los avisos de Meta (webhooks), responde y limpia lo viejo una vez al día |
-| Panel | `panel/worker/` | La API del panel (con [Hono](https://hono.dev)) y la revisión de Cloudflare Access |
+| Panel | `panel/worker/` | La API del panel (con [Hono](https://hono.dev)) y la entrada con contraseña |
 | Interfaz | `panel/ui/` | La pantalla del panel, con [Preact](https://preactjs.com) y [Vite](https://vite.dev). Se compila en `panel/dist` |
-| Base de datos | `migrations/` | Una base D1 con cuatro tablas: `reglas`, `actividad`, `config` y `eventos` |
-| Instalador | `scripts/instalar.mjs` | Crea la base, compila y sube todo, y crea la clave de la configuración |
+| Base de datos | `migrations/` | Una base D1 con cinco tablas: `reglas`, `actividad`, `config`, `eventos` e `intentos` |
+| Instalador | `scripts/instalar.mjs` | Para instalar desde la terminal: crea la base, compila, sube todo y guarda tu contraseña |
 | Script | `scripts/agregar-pieza.mjs` | Carga una palabra nueva desde un archivo JSON, por si prefieres la terminal |
 | Pruebas | `test/` | Pruebas automáticas con Vitest dentro del runtime de Workers (`npm test`) y un simulador de eventos de Meta |
 
 Lo que llega del panel se valida con [Zod](https://zod.dev) antes de tocar la base.
 
-Las claves de Meta solo las usa el agente. Cuando el panel necesita tus posts o probar la conexión, se lo pide al agente por dentro de Cloudflare, así el panel nunca ve las claves completas.
+Las claves de Meta solo las usa el agente. Cuando el panel necesita tus posts o probar la conexión, se lo pide al agente, así las claves completas nunca llegan al navegador.
 
 ## Lo que necesitas
 
 - Una cuenta de Instagram profesional (de empresa o de creador). No hace falta página de Facebook.
 - Una cuenta de Meta para desarrolladores ([developers.facebook.com](https://developers.facebook.com)), con la misma cuenta de Facebook con la que manejas tu portafolio comercial.
 - Una cuenta de Cloudflare. Con la gratis alcanza.
-- Node.js 22.12 o más nuevo y Git.
+- Una cuenta de GitHub o GitLab, donde Cloudflare guarda tu copia del código. Si instalas desde la terminal no hace falta, pero sí Git y Node.js 22.12 o más nuevo.
 - Media hora y paciencia con Meta. La parte de Meta es la más enredada, no el código.
 
-Son tres pasos: crear la app en Meta, correr el instalador y terminar de configurar en el panel.
+Son tres pasos: instalarlo, crear la app en Meta y conectar tu cuenta en el panel.
 
-## Paso 1: tu app de Meta
+## Paso 1: instálalo
 
-Esto es lo único que no se puede hacer desde el panel, porque Meta solo lo deja hacer en su web. Además cambia los nombres de los menús seguido, así que si algo no se llama igual, busca lo que más se parezca.
+### Con el botón
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/gustavoapz07/jet-agent)
+
+1. Toca el botón y entra a tu cuenta de Cloudflare. Te pide conectar GitHub o GitLab para guardar ahí tu copia del código.
+2. En `CLAVE_PANEL` escribe la contraseña con la que vas a entrar a tu panel, de 12 caracteres o más. Guárdala, que Cloudflare no te la vuelve a mostrar. Lo demás déjalo como está.
+3. Dale a crear y espera a que termine. Cloudflare crea la base de datos y sube todo.
+4. Abre la dirección que te da, algo como `https://jet-agent.tu-usuario.workers.dev`. Ese es tu panel.
+
+### Desde la terminal
+
+```bash
+git clone https://github.com/gustavoapz07/jet-agent.git
+cd jet-agent
+npm install
+npm run instalar
+```
+
+El instalador te pide entrar a Cloudflare, crea la base de datos, sube todo y te pide la contraseña del panel (o te crea una). Al final te da la dirección.
+
+## Paso 2: tu app de Meta
+
+Esto es lo único que no se puede hacer desde el panel, porque Meta solo lo deja hacer en su web. El panel te muestra estos mismos pasos en Configuración, para que los sigas ahí. Meta cambia los nombres de los menús seguido, así que si algo no se llama igual, busca lo que más se parezca.
 
 1. En [developers.facebook.com](https://developers.facebook.com) toca **Crear aplicación**. Ponle un nombre, elige el caso de uso **Administrar mensajes y contenido en Instagram** y conéctala a tu portafolio comercial.
 2. En **Roles de la aplicación → Roles → Añadir personas**, elige **Evaluador de Instagram** y escribe tu cuenta. Después acepta la invitación desde Instagram: en tu perfil, Configuración → Apps y sitios web (en la web, Configuración → Permisos de sitios web) → Invitaciones de tester.
@@ -67,48 +93,28 @@ No hace falta publicar la app. Así, sin publicar, mi agente le responde a cualq
 
 Si tu cuenta de Instagram está conectada a una página de Facebook, también sirve el camino viejo: un **usuario del sistema** en tu portafolio con la app, la página y la cuenta asignadas, y un token con `instagram_basic`, `instagram_manage_comments`, `instagram_manage_messages`, `pages_show_list`, `pages_read_engagement` y `pages_manage_metadata`.
 
-## Paso 2: el instalador
-
-Descarga el proyecto y entra a la carpeta:
-
-```bash
-git clone https://github.com/gustavoapz07/jet-agent.git
-cd jet-agent
-npm install
-npm run instalar
-```
-
-El instalador hace todo esto por ti:
-
-- Te pide entrar a tu cuenta de Cloudflare, si todavía no lo has hecho. Se abre el navegador.
-- Crea la base de datos y sus tablas.
-- Sube el agente y el panel, que quedan como dos Workers: `jet-agent` y `jet-agent-panel`.
-- Crea `CLAVE_CONFIG`, la clave con la que se cifra lo que guardas en el panel. Queda en los Secrets de Cloudflare y no la tienes que ver nunca.
-
-Al final te va a pedir dos datos de **Cloudflare Access**. Access es lo que hace que el panel solo lo abras tú: el panel muestra lo que te escriben tus seguidores, así que no puede quedar abierto en internet. Cuando el instalador llegue ahí, el panel ya va a estar subido, así que:
-
-1. En el dashboard de Cloudflare entra a Workers & Pages → `jet-agent-panel` → pestaña **Access** y toca «Protect this Worker behind Access».
-2. En Scope elige «All traffic», en la política elige «Cloudflare account» (así solo entra quien sea parte de tu cuenta de Cloudflare) y dale a «Apply Access».
-3. Ahí mismo, en «Application values», copia el **AUD tag**. El dominio de tu equipo es el comienzo de la dirección JWKS que sale debajo, algo como `https://algo.cloudflareaccess.com`. Si pegas la dirección JWKS completa también sirve, el instalador la recorta.
-
-Si en ese momento no los tienes, dale Enter y sigue. El panel queda subido pero no deja entrar a nadie. Cuando los tengas, corres `npm run instalar` otra vez: lo que ya quedó hecho se lo salta.
-
 ## Paso 3: el panel
 
-Abre el panel y toca **Configuración**. Son cuatro pasos y cada uno te dice si quedó listo:
+Abre tu panel y entra con tu contraseña. La primera vez se abre solo en **Configuración**. Son cuatro pasos y cada uno te dice si quedó listo:
 
 1. **Tu app de Meta:** pegas el identificador y la clave secreta.
 2. **Token de acceso:** pegas el token y le das a «Guardar y probar conexión». Ahí mismo te avisa si el token no sirve, si le falta algún permiso o si la clave secreta no corresponde.
-3. **Tu cuenta de Instagram:** te salen las cuentas que ve el token y tocas la tuya. Si hay una sola, queda elegida sola. Con el token del paso 1 (sin página de Facebook), Meta no dice de qué cuenta es: el panel te pide el **ID de tu cuenta**, que sale debajo de su nombre en «Genera identificadores de acceso». Lo pegas, tocas «Usar esta cuenta» y el agente revisa con Meta que la pueda manejar.
+3. **Tu cuenta de Instagram:** te salen las cuentas que ve el token y tocas la tuya. Si hay una sola, queda elegida sola. Con el token del paso 2 (sin página de Facebook), Meta no dice de qué cuenta es: el panel te pide el **ID de tu cuenta**, que sale debajo de su nombre en «Genera identificadores de acceso». Lo pegas, tocas «Usar esta cuenta» y el agente revisa con Meta que la pueda manejar.
 4. **Webhook:** le das a «Conectar el webhook en Meta». El panel genera el token de verificación, le dice a Meta a dónde mandar los comentarios y los DMs, y suscribe tu cuenta (o tu página, si entraste por el camino viejo). Te muestra cómo salió cada paso y, si alguno falla, el error de Meta. Lo que falle lo puedes hacer a mano en tu app de Meta, en Casos de uso → API de Instagram: en «Configura los webhooks» pegas la dirección del agente con `/webhook` al final y el token de verificación que te muestra el panel, y te suscribes a `comments` y `messages`; en «Genera identificadores de acceso» enciendes la **Suscripción a webhook** de tu cuenta.
 
 En Configuración también eliges cuánto tiempo se guarda la actividad (6 meses por defecto). Lo más viejo se borra solo cada día. Si se borra el registro de alguien a quien ya se le respondió, el agente le puede volver a responder.
 
 El agente arranca en **modo prueba**: recibe todo pero no le responde a nadie, solo deja escrito lo que haría. Corre `npm run logs`, comenta tu palabra desde otra cuenta y mira qué sale. En Actividad queda como «Modo prueba» y no cuenta como respondido, así que cuando apagues el modo prueba esa misma cuenta sí recibe la respuesta. Cuando lo veas bien, apaga el modo prueba en Configuración y listo, no hay que volver a subir nada.
 
+### Sobre tu contraseña
+
+El panel está en internet y lo único que lo cierra es tu contraseña, así que usa una larga que no tengas en otro lado. Después de 5 intentos fallidos hay que esperar 15 minutos. La sesión dura 30 días.
+
+Para cambiarla, entra en Cloudflare a Workers & Pages → `jet-agent` → Settings → Variables and Secrets y edita `CLAVE_PANEL`. Al cambiarla se cierran todas las sesiones.
+
 ### Sobre dónde quedan tus claves
 
-El token y la clave secreta que pegas en el panel se guardan cifrados en la base de datos, con `CLAVE_CONFIG`. El panel nunca te las vuelve a mostrar completas, solo los últimos cuatro caracteres, y todo lo que las usa pasa por el agente.
+El token y la clave secreta que pegas en el panel se guardan cifrados en la base de datos. Si instalaste con el botón, se cifran con tu contraseña del panel: si la cambias, tienes que volver a pegarlos y a conectar el webhook. Si instalaste desde la terminal, se cifran con `CLAVE_CONFIG`, una clave aparte que crea el instalador. El panel nunca te las vuelve a mostrar completas, solo los últimos cuatro caracteres, y todo lo que las usa pasa por el agente.
 
 Si prefieres no guardarlas en la base, puedes cargarlas como Secrets de Cloudflare y el agente usa esas primero:
 
@@ -144,41 +150,53 @@ npm test
 
 Corre todas las pruebas automáticas: comentarios, DMs, avisos repetidos, una vez por persona, firma de Meta, limpieza diaria, cifrado de claves y la API del panel. `npm run check` revisa los tipos.
 
-Para abrir el panel y el agente en local, copia `.dev.vars.example` como `.dev.vars` y `panel/.dev.vars.example` como `panel/.dev.vars`, y luego:
+Para abrir el panel y el agente en local, copia `test/dev.vars.ejemplo` como `.dev.vars` en la carpeta principal, y luego:
 
 ```bash
-npx wrangler d1 migrations apply jet-agent-db --local --persist-to .wrangler/state
+npx wrangler d1 migrations apply DB --local --persist-to .wrangler/state
 node scripts/agregar-pieza.mjs piezas/ejemplo.json --local
-npm run dev:panel
+npm run dev
 ```
 
-Abres `http://localhost:8788`: ahí corren el panel y el agente juntos. Si vas a cambiar la interfaz, deja eso corriendo y en otra terminal corre `npm run dev:ui`, que abre `http://localhost:5173` y se recarga sola cada vez que guardas.
+Abres `http://localhost:8787` y entras con la `CLAVE_PANEL` de ese archivo. Si vas a cambiar la interfaz, deja eso corriendo y en otra terminal corre `npm run dev:ui`, que abre `http://localhost:5173` y se recarga sola cada vez que guardas.
 
-Para ver qué respondería el agente a eventos de Meta, corre `npm run dev` en una terminal y `npm run simular` en otra. En la terminal del agente vas a ver lo que habría respondido a cada evento: comentarios con la palabra, avisos repetidos, DMs, mensajes largos que debe ignorar y sus propias respuestas, que también tiene que ignorar.
+Para ver qué respondería el agente a eventos de Meta, deja corriendo `npm run dev` y en otra terminal corre `npm run simular`. En la terminal del agente vas a ver lo que habría respondido a cada evento: comentarios con la palabra, avisos repetidos, DMs, mensajes largos que debe ignorar y sus propias respuestas, que también tiene que ignorar.
 
 ## Actualizar si ya lo tenías instalado
 
-Desde la misma carpeta donde lo instalaste:
+**Si lo instalaste desde la terminal**, en la misma carpeta:
 
 ```bash
-git stash
+git checkout -- .
 git pull
-git stash pop
 npm install
 npm run instalar
 ```
 
-El `git stash` guarda un momento tus `wrangler.jsonc`, que tienen el id de tu base y tus datos de Access, para que no choquen con los nuevos. Si `git stash pop` avisa de un conflicto, deja la versión nueva del archivo y conserva tus valores.
+El `git checkout -- .` deshace los cambios que el instalador hizo en la configuración, para que no choquen con los nuevos. El instalador los vuelve a poner. Si tú cambiaste algo del código, guárdalo antes en un commit. Tus piezas, tu configuración y tus claves no se tocan.
 
-El instalador crea las tablas nuevas y sube el agente y el panel. Tus piezas, tu configuración y tu clave no se tocan.
+Si vienes de la versión con el panel aparte (`jet-agent-panel`, detrás de Cloudflare Access), el instalador te pide una contraseña y el panel pasa a estar en la dirección del agente. El webhook no cambia. Cuando veas que todo funciona, borra el panel viejo con `npx wrangler delete --name jet-agent-panel`.
+
+**Si lo instalaste con el botón**, tu copia está en tu GitHub o GitLab. Clónala y tráele lo nuevo:
+
+```bash
+git remote add original https://github.com/gustavoapz07/jet-agent.git
+git fetch original
+git checkout original/master -- src panel migrations package.json package-lock.json
+git commit -m "Actualiza JET Agent"
+git push
+```
+
+Con el push, Cloudflare lo vuelve a subir solo.
 
 ## Si algo no funciona
 
-- **El panel dice que falta `CLAVE_CONFIG`:** corre `npm run instalar` otra vez, que la crea.
+- **El panel dice que falta tu contraseña o que es muy corta:** ponla en Cloudflare, en Workers & Pages → `jet-agent` → Settings → Variables and Secrets, como un Secret llamado `CLAVE_PANEL`.
+- **Cambiaste la contraseña y ahora falta el token:** es normal si instalaste con el botón. Vuelve a pegar el token y la clave secreta, y conecta otra vez el webhook.
 - **«Probar conexión» dice que Meta no aceptó el token:** cópialo otra vez completo. Si lo generaste hace rato, puede que se haya vencido: genera uno nuevo.
 - **Meta dice que no pudo validar la URL del webhook:** revisa que la dirección del agente sea la correcta, sin nada después de `.workers.dev`.
 - **En los registros sale «firma inválida»:** la clave secreta que pegaste no es de la app que tiene el webhook.
-- **Los comentarios funcionan pero los DMs no llegan:** casi siempre falta activar el permiso de mensajes en la app de Instagram (el punto 5 del paso 1).
+- **Los comentarios funcionan pero los DMs no llegan:** casi siempre falta activar el permiso de mensajes en la app de Instagram (el punto 5 del paso 2).
 - **«Usar esta cuenta» dice que Meta no deja usarla:** revisa que el ID sea el de la misma cuenta con la que generaste el token, en la misma app.
 - **El instalador dice que falta un subdominio workers.dev:** pasa con las cuentas nuevas de Cloudflare. Entra a Workers & Pages en el dashboard, elige tu subdominio y corre `npm run instalar` otra vez.
 - **No llega nada, ni a los registros:** revisa que la «Suscripción a webhook» de tu cuenta esté encendida en tu app de Meta (Casos de uso → API de Instagram → Genera identificadores de acceso).

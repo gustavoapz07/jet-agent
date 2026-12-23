@@ -4,19 +4,30 @@
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-only",
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "instalar": "node scripts/instalar.mjs",
-    "dev": "wrangler dev --port 8787 --persist-to .wrangler/state",
-    "dev:panel": "vite build panel/ui && wrangler dev -c panel/wrangler.jsonc -c wrangler.jsonc --port 8788 --persist-to .wrangler/state",
-    "deploy": "wrangler deploy",
-    "deploy:panel": "vite build panel/ui && wrangler deploy -c panel/wrangler.jsonc",
+    "build": "vite build panel/ui",
+    "deploy": "npm run migrar && wrangler deploy",
+    "migrar": "wrangler d1 migrations apply DB --remote",
+    "dev": "npm run build && wrangler dev --port 8787 --persist-to .wrangler/state",
+    "dev:ui": "vite panel/ui",
     "logs": "wrangler tail",
     "simular": "node test/simular.mjs",
     "test": "vitest run",
-    "check": "tsc -p tsconfig.json && tsc -p panel/ui/tsconfig.json",
-    "build:panel": "vite build panel/ui",
-    "dev:ui": "vite panel/ui",
-    "migrar": "wrangler d1 migrations apply jet-agent-db --remote"
+    "check": "tsc -p tsconfig.json && tsc -p panel/ui/tsconfig.json"
+  },
+  "cloudflare": {
+    "bindings": {
+      "CLAVE_PANEL": {
+        "description": "La contraseña con la que vas a entrar a tu panel. Invéntate una de **12 caracteres o más** y guárdala: Cloudflare no te la vuelve a mostrar."
+      },
+      "DB": {
+        "description": "La base de datos con tus palabras, tu configuración y la actividad."
+      }
+    }
   },
   "devDependencies": {
     "@babel/core": "^7.29.16",

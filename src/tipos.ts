@@ -3,7 +3,9 @@
 /** Lo que Cloudflare le pasa al agente (wrangler.jsonc + Secrets). */
 export interface EnvAgente {
   DB: D1Database;
-  /** Con esta clave se cifra lo que se guarda desde el panel. */
+  /** La contraseña del panel. */
+  CLAVE_PANEL?: string;
+  /** Con esta clave se cifra lo que se guarda desde el panel. Si no está, se usa CLAVE_PANEL. */
   CLAVE_CONFIG?: string;
   // Opcionales: si están en los Secrets, mandan sobre lo que se guardó en el panel
   IG_ACCESS_TOKEN?: string;
@@ -106,7 +108,7 @@ export interface EstadoConfig {
   utcOffset: number;
   urlAgente: string | null;
   retencionDias: number;
-  /** Solo la pone el panel, cuando el agente todavía no sabe su dirección. */
+  /** Solo la pone el panel, cuando todavía no se ha guardado la dirección. */
   urlAgenteSugerida?: string;
 }
 

@@ -1,19 +1,23 @@
+import { createExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import app from "../panel/worker/index";
+import { crearSesion, redDe } from "../panel/worker/sesion";
 import type { EnvPanel } from "../panel/worker/tipos";
+import { leerConfig } from "../src/config";
+import { hmacHex } from "../src/webhook";
 import { crearRegla } from "./ayudas";
 
-const envPanel = (extra: Partial<EnvPanel> = {}): EnvPanel =>
-  ({
-    DB: env.DB,
-    DEV_SIN_ACCESS: "true",
-    AGENTE: { estadoConfig: async () => ({ ok: true, urlAgente: null }) } as any,
-    ASSETS: { fetch: async () => new Response("<!doctype html><title>JET Agent</title>", { headers: { "content-type": "text/html" } }) } as any,
-    ...extra,
-  }) as EnvPanel;
+const envPanel = (extra: Partial<EnvPanel> = {}): EnvPanel => ({
+  ...env,
+  ASSETS: { fetch: async () => new Response("<!doctype html><title>JET Agent</title>", { headers: { "content-type": "text/html" } }) } as any,
+  ...extra,
+});
 
-const pedir = (ruta: string, init: RequestInit & { json?: unknown } = {}, e = envPanel()) =>
+const CLAVE = "contraseña-de-prueba";
+
+/** Un pedido tal cual, sin haber entrado. */
+const pedirSin = (ruta: string, init: RequestInit & { json?: unknown } = {}, e = envPanel()) =>
   app.request(
     ruta,
     {
@@ -21,8 +25,16 @@ const pedir = (ruta: string, init: RequestInit & { json?: unknown } = {}, e = en
       headers: { "content-type": "application/json", "x-panel": "1", ...(init.headers as Record<string, string>) },
       body: init.json !== undefined ? JSON.stringify(init.json) : init.body,
     },
-    e
+    e,
+    createExecutionContext()
   );
+
+/** Un pedido con la sesión abierta. */
+const pedir = async (ruta: string, init: RequestInit & { json?: unknown } = {}) =>
+  pedirSin(ruta, { ...init, headers: { cookie: `jet=${await crearSesion(envPanel())}`, ...(init.headers as Record<string, string>) } });
+
+const entrar = (clave: unknown, ip = "1.2.3.4", e = envPanel()) =>
+  pedirSin("/api/sesion", { method: "POST", json: { clave }, headers: { "cf-connecting-ip": ip } }, e);
 
 const pieza = {
   pieza: "Reel de herramientas",
@@ -36,29 +48,95 @@ const pieza = {
 };
 
 describe("acceso", () => {
-  it("sin Cloudflare Access configurado no entra nadie", async () => {
-    const res = await pedir("/api/reglas", {}, envPanel({ DEV_SIN_ACCESS: undefined }));
-    expect(res.status).toBe(403);
-    const html = await pedir("/", {}, envPanel({ DEV_SIN_ACCESS: undefined }));
-    expect(html.status).toBe(403);
+  it("con la contraseña se abre la sesión y la cookie sirve", async () => {
+    const res = await entrar(CLAVE);
+    expect(res.status).toBe(200);
+    const cookie = res.headers.get("set-cookie")!;
+    expect(cookie).toContain("HttpOnly");
+    expect(cookie).toContain("SameSite=Strict");
+    expect((await pedirSin("/api/reglas", { headers: { cookie: cookie.split(";")[0] } })).status).toBe(200);
   });
 
-  it("con un JWT inventado tampoco", async () => {
-    const e = envPanel({ DEV_SIN_ACCESS: undefined, ACCESS_TEAM_DOMAIN: "https://equipo.cloudflareaccess.com", ACCESS_AUD: "aud" });
-    const res = await pedir("/api/reglas", { headers: { "cf-access-jwt-assertion": "a.b.c" } }, e);
-    expect(res.status).toBe(403);
+  it("con https la cookie es segura y queda amarrada a la dirección", async () => {
+    const res = await pedirSin("https://jet.example.com/api/sesion", { method: "POST", json: { clave: CLAVE } });
+    expect(res.headers.get("set-cookie")).toMatch(/^__Host-jet=.*Secure/);
+  });
+
+  it("sin entrar, con otra contraseña o con una cookie inventada o vencida no se ve nada", async () => {
+    expect((await pedirSin("/api/reglas")).status).toBe(401);
+    const mal = await entrar("otra-contraseña");
+    expect(mal.status).toBe(401);
+    expect(mal.headers.get("set-cookie")).toBeNull();
+    const [vence, firma] = (await crearSesion(envPanel())).split(".");
+    const vieja = `1000.${await hmacHex(CLAVE, "sesion:v1:1000")}`;
+    for (const c of ["", "a.b", vence, `${Number(vence) + 1}.${firma}`, `${vence}.${firma}.x`, vieja]) {
+      expect((await pedirSin("/api/reglas", { headers: { cookie: `jet=${c}` } })).status, c).toBe(401);
+    }
+  });
+
+  it("al cambiar la contraseña se cierran las sesiones", async () => {
+    const cookie = `jet=${await crearSesion(envPanel())}`;
+    const res = await pedirSin("/api/reglas", { headers: { cookie } }, envPanel({ CLAVE_PANEL: "otra-contraseña-larga" }));
+    expect(res.status).toBe(401);
+  });
+
+  it("sin contraseña puesta, o con una corta, no entra nadie", async () => {
+    for (const [clave, problema] of [[undefined, "falta"], ["", "falta"], ["corta", "corta"]] as const) {
+      const e = envPanel({ CLAVE_PANEL: clave });
+      expect((await entrar(clave ?? "", "1.2.3.4", e)).status).toBe(403);
+      expect((await pedirSin("/api/reglas", {}, e)).status).toBe(401);
+      expect(await (await pedirSin("/api/sesion", {}, e)).json()).toEqual({ dentro: false, problema });
+    }
+  });
+
+  it("al sexto intento hay que esperar, aunque la contraseña sea la buena, y solo en esa red", async () => {
+    // A la vez, para comprobar que no se cuelan
+    const estados = (await Promise.all(Array.from({ length: 8 }, () => entrar("mala")))).map((r) => r.status);
+    expect(estados.filter((s) => s === 401)).toHaveLength(5);
+    expect(estados.filter((s) => s === 429)).toHaveLength(3);
+    const bloqueado = await entrar(CLAVE);
+    expect(bloqueado.status).toBe(429);
+    expect(Number(bloqueado.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect((await entrar(CLAVE, "5.6.7.8")).status).toBe(200);
+    await env.DB.prepare("UPDATE intentos SET vence = unixepoch() - 1").run();
+    expect((await entrar(CLAVE)).status).toBe(200);
+  });
+
+  it("cuenta las direcciones IPv6 por red", () => {
+    expect(redDe("2001:db8:1:2:aaaa::1")).toBe(redDe("2001:0db8:1:2:bbbb:cccc:dddd:2"));
+    expect(redDe("2001:db8:1:2::1")).not.toBe(redDe("2001:db8:1:3::1"));
+    expect(redDe("::1")).toBe("0:0:0:0");
   });
 
   it("los cambios piden el encabezado del panel (protección contra otros sitios)", async () => {
-    const res = await app.request("/api/reglas", { method: "POST", body: JSON.stringify(pieza) }, envPanel());
+    const res = await pedir("/api/reglas", { method: "POST", json: pieza, headers: { "x-panel": "" } });
     expect(res.status).toBe(403);
   });
 
   it("la interfaz sale con los encabezados de seguridad", async () => {
-    const res = await pedir("/");
+    const res = await pedirSin("/");
     expect(res.status).toBe(200);
     expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
     expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+});
+
+describe("configuración desde el panel", () => {
+  it("propone su propia dirección para el webhook", async () => {
+    const cookie = `__Host-jet=${await crearSesion(envPanel())}`;
+    const res = await pedirSin("https://jet.example.com/api/config", { headers: { cookie } });
+    expect(await res.json()).toMatchObject({ urlAgente: null, urlAgenteSugerida: "https://jet.example.com", dryRun: true });
+  });
+
+  it("sin CLAVE_CONFIG (instalación con el botón) cifra con la contraseña", async () => {
+    const e = envPanel({ CLAVE_CONFIG: undefined, IG_ACCESS_TOKEN: undefined });
+    const cookie = `jet=${await crearSesion(e)}`;
+    const res = await pedirSin("/api/config", { method: "PUT", json: { token: "EAAG-mi-token" }, headers: { cookie } }, e);
+    expect(await res.json()).toMatchObject({ ok: true, token: { cargado: true, final: "…oken" } });
+    const fila = await env.DB.prepare("SELECT valor FROM config WHERE clave = 'ig_access_token'").first<{ valor: string }>();
+    expect(fila?.valor).toMatch(/^v1:/);
+    // Con otra contraseña ya no se puede leer: hay que volver a pegarlo
+    expect((await leerConfig({ ...e, CLAVE_PANEL: "otra-contraseña-larga" }, { fresca: true })).valores.IG_ACCESS_TOKEN).toBeUndefined();
   });
 });
 

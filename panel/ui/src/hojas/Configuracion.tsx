@@ -3,6 +3,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { api, type DatosConfigForm, type EstadoConfig, type ResultadoPrueba, type ResultadoWebhook } from "../api";
 import { Icono, Opcion } from "../componentes/base";
+import { GuiaApp, GuiaMensajes, GuiaToken } from "../componentes/Guia";
 import { Hoja } from "../componentes/Hoja";
 import { avisar, avisarError, cargarConfig, config, configurando, olvidarPosts } from "../estado";
 
@@ -206,17 +207,12 @@ export function HojaConfiguracion() {
         <div class="esqueleto" style={{ height: "160px" }} />
       ) : (
         <>
-          {!c.puedeGuardarSecretos && (
-            <div class="cfg-alerta">
-              Falta <code>CLAVE_CONFIG</code> en los Secrets del agente, así que desde aquí no se pueden guardar claves. Corre <code>npm run instalar</code> otra vez y la crea.
-            </div>
-          )}
-
           <section class="cfg-paso">
             <div class="cfg-cabeza">
               <h3>1. Tu app de Meta</h3>
               <Estado ok={c.appId && c.secretoApp.cargado} si="Lista" no="Falta" />
             </div>
+            <GuiaApp abierta={!c.appId} appId={c.appId} />
             <label class="cfg-etiqueta" for="cf-app-id">Identificador de la app</label>
             <input class="campo-texto" id="cf-app-id" inputMode="numeric" autocomplete="off" placeholder="Sale arriba en el panel de tu app" value={form.appId} onInput={(e) => poner("appId", e.currentTarget.value)} />
             <label class="cfg-etiqueta" for="cf-secreto">Clave secreta de la app</label>
@@ -238,13 +234,14 @@ export function HojaConfiguracion() {
               <h3>2. Token de acceso</h3>
               <Estado ok={c.token.cargado} si="Guardado" no="Falta" />
             </div>
+            <GuiaToken abierta={!!c.appId && !c.token.cargado} />
             <input
               class="campo-texto"
               type="password"
               autocomplete="off"
               aria-label="Token de acceso"
               disabled={c.token.origen === "cloudflare"}
-              placeholder={c.token.cargado ? `Guardado (${c.token.final})` : "Pega el token del usuario del sistema"}
+              placeholder={c.token.cargado ? `Guardado (${c.token.final})` : "Pega el token"}
               value={form.token}
               onInput={(e) => poner("token", e.currentTarget.value)}
             />
@@ -331,6 +328,7 @@ export function HojaConfiguracion() {
             <p class="cfg-nota">
               Este botón le dice a Meta a dónde mandar los comentarios y los DMs. Si prefieres hacerlo a mano en tu app de Meta, usa la dirección de arriba con <code>/webhook</code> al final y este token.
             </p>
+            <GuiaMensajes abierta={false} />
             <button type="button" class="boton chico" disabled={!!ocupado} onClick={conectar}>
               {ocupado === "webhook" ? "Conectando…" : "Conectar el webhook en Meta"}
             </button>

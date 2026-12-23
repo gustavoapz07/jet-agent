@@ -6,18 +6,21 @@
   "observability": { "enabled": true },
   // Limpieza diaria de lo viejo (eventos repetidos y actividad), a las 8 a. m. UTC
   "triggers": { "crons": ["0 8 * * *"] },
-  // Base de datos compartida con el panel (panel/wrangler.jsonc): reglas, actividad y configuración.
-  // El instalador (npm run instalar) llena el database_id solo.
+  // La interfaz del panel (Vite + Preact), compilada en panel/dist con "npm run build".
+  // "run_worker_first" hace que todo pase por el Worker, que le pone los encabezados de seguridad.
+  "assets": { "directory": "./panel/dist", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "single-page-application" },
+  // Base de datos: reglas, actividad y configuración.
+  // El database_id lo pone el botón de Cloudflare o el instalador (npm run instalar), no hay que tocarlo.
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "jet-agent-db",
-      "database_id": "PON_AQUI_LO_LLENA_EL_INSTALADOR",
+      "database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "migrations"
     }
   ]
   // El token de Meta, la cuenta y lo demás se configuran desde el panel.
-  // El único secreto obligatorio es CLAVE_CONFIG (lo crea el instalador): con él se cifra lo que guardas en el panel.
+  // El único secreto obligatorio es CLAVE_PANEL, la contraseña del panel (12 caracteres o más).
   //
   // Si prefieres no guardar claves en la base, puedes cargarlas como Secrets y el agente las usa primero:
   //   npx wrangler secret put IG_ACCESS_TOKEN

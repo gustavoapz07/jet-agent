@@ -1,22 +1,16 @@
 // JET Agent: respuestas por palabra clave en Instagram, una regla por pieza.
 // Recibe los webhooks de Meta (comentarios y DMs) y contesta según las reglas activas de la base D1,
-// que se manejan desde el panel (carpeta panel/).
+// que se manejan desde el panel (carpeta panel/), que vive en este mismo Worker.
 
-import { conConfig, guardarConfig } from "./config";
-import type { EnvAgente } from "./tipos";
+import panel from "../panel/worker/index";
+import type { EnvPanel } from "../panel/worker/tipos";
+import { conConfig } from "./config";
 import { type CuerpoWebhook, firmaValida, limpiar, procesar } from "./webhook";
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    const cfg = await conConfig(env);
-
-    // La primera vez que alguien abre el agente en internet, guarda su dirección para mostrarla en el panel
-    if (!cfg.URL_AGENTE && url.protocol === "https:" && !/^(localhost|127\.0\.0\.1)$/.test(url.hostname)) {
-      ctx.waitUntil(guardarConfig(env, { URL_AGENTE: url.origin }).catch(() => {}));
-    }
-
-    if (url.pathname !== "/webhook") return new Response("ok");
+    if (url.pathname !== "/webhook") return panel.fetch(request, env, ctx);
 
     // 1) Meta verifica el webhook con un GET al suscribirlo
     if (request.method === "GET") {
@@ -32,6 +26,8 @@ export default {
     }
 
     if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405 });
+
+    const cfg = await conConfig(env);
 
     // 2) Validar que el evento viene de Meta (firma HMAC con el secreto de la app)
     const raw = await request.text();
@@ -64,7 +60,7 @@ export default {
   async scheduled(_controlador, env, ctx) {
     ctx.waitUntil(conConfig(env, { fresca: true }).then(limpiar));
   },
-} satisfies ExportedHandler<EnvAgente>;
+} satisfies ExportedHandler<EnvPanel>;
 
-// ---------- Para el panel (por service binding, no es accesible desde internet) ----------
+// Lo usa el panel separado de las versiones anteriores (jet-agent-panel) por service binding. No es accesible desde internet.
 export { AgenteRPC } from "./rpc";

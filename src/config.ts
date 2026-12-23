@@ -6,7 +6,8 @@
 //   - Lo demás (cuenta, modo prueba, zona horaria...): manda el panel; si está vacío, las variables
 //     de wrangler.jsonc; si tampoco, el valor por defecto.
 //
-// Los secretos que vienen del panel se guardan cifrados (AES-GCM) con CLAVE_CONFIG.
+// Los secretos que vienen del panel se guardan cifrados (AES-GCM) con CLAVE_CONFIG o,
+// si no existe (instalación con el botón), con la contraseña del panel.
 
 import type { EnvAgente, EnvConConfig, Origen, Valores } from "./tipos";
 
@@ -97,8 +98,9 @@ export async function guardarConfig(env: EnvAgente, cambios: Partial<Record<Nomb
     }
     let v = String(valor).trim();
     if (c.secreto) {
-      if (!env.CLAVE_CONFIG) throw new Error("Falta CLAVE_CONFIG en los Secrets de Cloudflare, sin ella no se pueden guardar claves desde el panel.");
-      v = await cifrar(env.CLAVE_CONFIG, v);
+      const clave = claveCifrado(env);
+      if (!clave) throw new Error("Falta CLAVE_PANEL en los Secrets de Cloudflare, sin ella no se pueden guardar claves desde el panel.");
+      v = await cifrar(clave, v);
     }
     sentencias.push(
       env.DB.prepare(
@@ -113,6 +115,8 @@ export async function guardarConfig(env: EnvAgente, cambios: Partial<Record<Nomb
 
 // ---------- Cifrado ----------
 
+export const claveCifrado = (env: EnvAgente) => env.CLAVE_CONFIG || (env.CLAVE_PANEL ? `config:${env.CLAVE_PANEL}` : null);
+
 async function llave(clave: string) {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(clave));
   return crypto.subtle.importKey("raw", hash, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
@@ -125,13 +129,14 @@ async function cifrar(clave: string, texto: string) {
 }
 
 async function descifrar(env: EnvAgente, guardado: string) {
-  if (!env.CLAVE_CONFIG || !String(guardado).startsWith("v1:")) return null;
+  const clave = claveCifrado(env);
+  if (!clave || !String(guardado).startsWith("v1:")) return null;
   try {
     const [, iv, datos] = guardado.split(":");
-    const plano = await crypto.subtle.decrypt({ name: "AES-GCM", iv: deB64(iv) }, await llave(env.CLAVE_CONFIG), deB64(datos));
+    const plano = await crypto.subtle.decrypt({ name: "AES-GCM", iv: deB64(iv) }, await llave(clave), deB64(datos));
     return new TextDecoder().decode(plano);
   } catch {
-    console.error("No se pudo descifrar un valor de la configuración: ¿cambió CLAVE_CONFIG?");
+    console.error("No se pudo descifrar un valor de la configuración: ¿cambió CLAVE_CONFIG o CLAVE_PANEL?");
     return null;
   }
 }

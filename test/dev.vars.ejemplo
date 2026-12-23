@@ -1,0 +1,10 @@
+# Copia este archivo como .dev.vars (en la carpeta principal) para probar en local. Ese archivo nunca se sube.
+
+# La contraseña del panel en tu computador.
+CLAVE_PANEL=clave-para-probar
+
+# Opcional: si los pones aquí, el agente los usa antes que los del panel.
+# test/simular.mjs necesita IG_APP_SECRET para firmar los eventos falsos.
+IG_ACCESS_TOKEN=token-de-prueba
+IG_APP_SECRET=secreto-de-prueba
+VERIFY_TOKEN=frase-de-prueba

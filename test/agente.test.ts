@@ -168,10 +168,12 @@ describe("el Worker", () => {
     expect(mal.status).toBe(403);
   });
 
-  it("ninguna ruta muestra datos de la cuenta, ni con el token de verificación", async () => {
+  it("todo lo demás es el panel, y sin contraseña no muestra datos", async () => {
     const pedidos = simularMeta();
-    const res = await pedir(new Request("http://agente/diagnostico?clave=token-de-verificacion&ig=123"));
-    expect(await res.text()).toBe("ok");
+    for (const ruta of ["config", "reglas", "actividad", "resumen", "posts", "otra"]) {
+      const res = await pedir(new Request(`http://agente/api/${ruta}?clave=token-de-verificacion`));
+      expect(res.status, ruta).toBe(401);
+    }
     expect(pedidos).toHaveLength(0);
   });
 

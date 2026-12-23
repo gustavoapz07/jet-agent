@@ -11,6 +11,7 @@ export default defineConfig(async () => {
         miniflare: {
           bindings: {
             MIGRACIONES: migraciones,
+            CLAVE_PANEL: "contraseña-de-prueba",
             CLAVE_CONFIG: "clave-de-prueba",
             IG_APP_SECRET: "secreto-de-prueba",
             VERIFY_TOKEN: "token-de-verificacion",

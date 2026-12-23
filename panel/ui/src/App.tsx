@@ -1,15 +1,16 @@
 // El panel: barra de arriba, vista de Piezas o Actividad, navegación y las hojas.
 
-import { useEffect, useState } from "preact/hooks";
+import { useEffect } from "preact/hooks";
 import { api } from "./api";
-import { Aviso, Icono } from "./componentes/base";
-import { abrirEditor, cargarConfig, cargarPosts, cargarReglas, cargarResumen, configurando, probando, vista, type Vista } from "./estado";
+import { Aviso, Icono, Vacio } from "./componentes/base";
+import { abrirEditor, avisarError, cargarConfig, cargarPosts, cargarReglas, cargarResumen, configurando, errorSesion, probando, problemaClave, sesion, vista, type Vista } from "./estado";
 import { HojaActivar } from "./hojas/Activar";
 import { HojaConfiguracion } from "./hojas/Configuracion";
 import { HojaEditor } from "./hojas/Editor";
 import { HojaProbar } from "./hojas/Probar";
 import { vibrar } from "./util";
 import { Actividad } from "./vistas/Actividad";
+import { Entrar } from "./vistas/Entrar";
 import { Piezas } from "./vistas/Piezas";
 
 function irA(v: Vista) {
@@ -20,15 +21,55 @@ function irA(v: Vista) {
   history.replaceState(null, "", v === "actividad" ? "#actividad" : "#");
 }
 
-export function App() {
-  const [email, setEmail] = useState("");
+async function revisarSesion() {
+  errorSesion.value = null;
+  try {
+    const s = await api.sesion();
+    problemaClave.value = s.problema;
+    sesion.value = s.dentro ? "dentro" : "fuera";
+  } catch (e) {
+    errorSesion.value = e instanceof Error ? e.message : String(e);
+  }
+}
 
+async function salir() {
+  try {
+    await api.salir();
+    // Se recarga para que no quede nada en memoria
+    location.reload();
+  } catch (e) {
+    avisarError(e);
+  }
+}
+
+export function App() {
+  useEffect(() => void revisarSesion(), []);
+  if (sesion.value === "dentro") return <Panel />;
+  if (sesion.value === "fuera") return <Entrar />;
+  if (!errorSesion.value) return null;
+  return (
+    <main class="entrar">
+      <Vacio titulo="No se pudo abrir el panel">
+        <p>{errorSesion.value}</p>
+        <button class="boton" onClick={revisarSesion}>
+          Intentar otra vez
+        </button>
+      </Vacio>
+    </main>
+  );
+}
+
+function Panel() {
   useEffect(() => {
-    api.yo().then((y) => setEmail(y.email || "")).catch(() => {});
     cargarResumen();
     cargarReglas();
     cargarPosts().catch(() => {});
-    cargarConfig().catch(() => {});
+    // Recién instalado: directo a Configuración
+    cargarConfig()
+      .then((c) => {
+        if (!c.token.cargado && !c.cuenta) configurando.value = true;
+      })
+      .catch(() => {});
     const alVolver = () => {
       if (document.visibilityState !== "visible") return;
       cargarReglas();
@@ -69,9 +110,9 @@ export function App() {
               <Icono id="i-matraz" />
               <span>Probar</span>
             </button>
-            <div class="avatar" title={email}>
-              {(email[0] || "·").toUpperCase()}
-            </div>
+            <button class="probar-btn" onClick={salir}>
+              Salir
+            </button>
           </div>
         </div>
       </header>

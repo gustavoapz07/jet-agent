@@ -5,6 +5,11 @@ import { api, type DiaResumen, type EstadoConfig, type Post, type ReglaConStats 
 
 export type Vista = "piezas" | "actividad";
 
+/** null mientras se pregunta. */
+export const sesion = signal<"dentro" | "fuera" | null>(null);
+export const errorSesion = signal<string | null>(null);
+export const problemaClave = signal<"falta" | "corta" | null>(null);
+
 export const reglas = signal<ReglaConStats[] | null>(null);
 export const errorReglas = signal<string | null>(null);
 export const resumen = signal<DiaResumen[] | null>(null);

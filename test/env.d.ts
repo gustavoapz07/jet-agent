@@ -1,9 +1,9 @@
 import type { D1Migration } from "cloudflare:test";
-import type { EnvAgente } from "../src/tipos";
+import type { EnvPanel } from "../panel/worker/tipos";
 
 declare global {
   namespace Cloudflare {
-    interface Env extends EnvAgente {
+    interface Env extends EnvPanel {
       MIGRACIONES: D1Migration[];
     }
   }

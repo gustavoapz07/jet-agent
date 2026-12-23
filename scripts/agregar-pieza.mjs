@@ -38,7 +38,7 @@ if (!d.pieza || !palabras.length || !mensajes.length) {
 const norm = (t) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 // Se llama a Wrangler con node directamente (sin shell), así los argumentos con espacios no se parten en Windows
 const wrangler = (args) =>
-  execFileSync(process.execPath, [join(raiz, "node_modules", "wrangler", "bin", "wrangler.js"), "d1", "execute", "jet-agent-db", destino, "--yes", ...args], {
+  execFileSync(process.execPath, [join(raiz, "node_modules", "wrangler", "bin", "wrangler.js"), "d1", "execute", "DB", destino, "--yes", ...args], {
     cwd: raiz,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],

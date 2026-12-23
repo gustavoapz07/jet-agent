@@ -196,12 +196,15 @@ async function registrar(
 /** Borra lo viejo: eventos de más de 30 días y la actividad más vieja que RETENCION_DIAS. */
 export async function limpiar(env: EnvConConfig) {
   const dias = Number(env.RETENCION_DIAS);
-  const sentencias = [env.DB.prepare("DELETE FROM eventos WHERE fecha < datetime('now', '-30 days')")];
+  const sentencias = [
+    env.DB.prepare("DELETE FROM eventos WHERE fecha < datetime('now', '-30 days')"),
+    env.DB.prepare("DELETE FROM intentos WHERE vence < unixepoch()"),
+  ];
   if (Number.isFinite(dias) && dias > 0) {
     sentencias.push(env.DB.prepare("DELETE FROM actividad WHERE fecha < datetime('now', ?)").bind(`-${Math.floor(dias)} days`));
   }
   const res = await env.DB.batch(sentencias);
-  const borrados = { eventos: res[0].meta.changes, actividad: res[1]?.meta.changes ?? 0 };
+  const borrados = { eventos: res[0].meta.changes, actividad: res[2]?.meta.changes ?? 0 };
   console.log(`Limpieza: ${borrados.eventos} eventos y ${borrados.actividad} registros de actividad borrados`);
   return borrados;
 }

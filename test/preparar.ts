@@ -6,7 +6,7 @@ import { olvidarConfig } from "../src/config";
 await applyD1Migrations(env.DB, env.MIGRACIONES);
 
 beforeEach(async () => {
-  await env.DB.batch(["reglas", "actividad", "eventos", "config"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  await env.DB.batch(["reglas", "actividad", "eventos", "config", "intentos"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   olvidarConfig();
 });
 

@@ -9,6 +9,7 @@ import type {
   ResultadoPrueba,
   ResultadoWebhook,
 } from "../../../src/tipos";
+import { sesion } from "./estado";
 
 export type { DiaResumen, EstadoConfig, FilaActividad, Post, ReglaConStats, ResultadoPrueba, ResultadoWebhook };
 
@@ -37,12 +38,16 @@ async function pedir<T>(ruta: string, opciones: { method?: string; body?: unknow
     body: opciones.body !== undefined ? JSON.stringify(opciones.body) : undefined,
   });
   const datos = await r.json().catch(() => ({}));
+  // La sesión se venció o cambió la contraseña: vuelve a la entrada
+  if (r.status === 401 && ruta !== "sesion") sesion.value = "fuera";
   if (!r.ok || datos?.ok === false) throw new Error(datos?.error || `Algo falló (${r.status})`);
   return datos as T;
 }
 
 export const api = {
-  yo: () => pedir<{ email: string }>("yo"),
+  sesion: () => pedir<{ dentro: boolean; problema: "falta" | "corta" | null }>("sesion"),
+  entrar: (clave: string) => pedir<{ ok: true }>("sesion", { method: "POST", body: { clave } }),
+  salir: () => pedir<{ ok: true }>("sesion", { method: "DELETE" }),
   resumen: () => pedir<{ dias: DiaResumen[] }>("resumen"),
   reglas: () => pedir<ReglaConStats[]>("reglas"),
   crear: (d: DatosPieza) => pedir<{ ok: true; id: number }>("reglas", { method: "POST", body: d }),

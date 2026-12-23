@@ -1,9 +1,9 @@
-// Lo que el panel le pide al agente por service binding (no es accesible desde internet).
+// Lo que el panel le pide al agente (no es accesible desde internet).
 // Todo lo que toca el token o las claves pasa por aquí, así el panel nunca las ve completas.
 
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { graph } from "./compartido";
-import { aleatorio, conConfig, guardarConfig, leerConfig, type NombreCampo } from "./config";
+import { aleatorio, claveCifrado, conConfig, guardarConfig, leerConfig, type NombreCampo } from "./config";
 import { type DatosConfig, esquemaConfig, primerError } from "./esquemas";
 import type { CuentaInstagram, EnvAgente, EstadoConfig, Fallo, Post, ResultadoPrueba, ResultadoWebhook } from "./tipos";
 import { hmacHex } from "./webhook";
@@ -44,7 +44,7 @@ export class AgenteRPC extends WorkerEntrypoint<EnvAgente> {
     const final = (t?: string) => (t ? `…${String(t).slice(-4)}` : null);
     return {
       ok: true,
-      puedeGuardarSecretos: Boolean(this.env.CLAVE_CONFIG),
+      puedeGuardarSecretos: Boolean(claveCifrado(this.env)),
       token: { cargado: Boolean(v.IG_ACCESS_TOKEN), final: final(v.IG_ACCESS_TOKEN), origen: origen.IG_ACCESS_TOKEN },
       secretoApp: { cargado: Boolean(v.IG_APP_SECRET), final: final(v.IG_APP_SECRET), origen: origen.IG_APP_SECRET },
       verifyToken: { valor: v.VERIFY_TOKEN || null, origen: origen.VERIFY_TOKEN },
