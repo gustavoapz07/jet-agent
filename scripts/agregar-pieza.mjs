@@ -35,6 +35,13 @@ if (!d.pieza || !palabras.length || !mensajes.length) {
   process.exit(1);
 }
 
+// Meta acepta hasta 1000 bytes por DM, y desde un comentario van todos los mensajes juntos en uno
+const largo = (t) => Buffer.byteLength(t, "utf8");
+if (mensajes.some((m) => largo(m) > 1000) || (d.enComentarios !== false && largo(mensajes.join("\n\n")) > 1000)) {
+  console.error("Los mensajes son muy largos: Meta acepta hasta 1000 bytes por DM, y desde un comentario van todos juntos en uno. Acórtalos.");
+  process.exit(1);
+}
+
 const norm = (t) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 // Se llama a Wrangler con node directamente (sin shell), así los argumentos con espacios no se parten en Windows
 const wrangler = (args) =>

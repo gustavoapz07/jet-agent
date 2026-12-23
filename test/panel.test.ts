@@ -155,6 +155,8 @@ describe("piezas", () => {
     [{ palabras: [] }, "Falta la palabra clave"],
     [{ palabras: ["¿?"] }, "Falta la palabra clave"],
     [{ mensajes: [] }, "Escribe al menos un mensaje para el DM"],
+    [{ mensajes: ["ñ".repeat(501)] }, "Un mensaje es muy largo: Meta acepta hasta 1000 bytes por DM (las tildes y los emojis cuentan más de uno)"],
+    [{ enComentarios: true, mensajes: ["a".repeat(600), "b".repeat(600)] }, "Los mensajes suman más de 1000 bytes. Desde un comentario van juntos en un solo DM y Meta no lo acepta: acórtalos"],
     [{ enComentarios: false, enDMs: false }, "Elige si responde en comentarios, en DMs o en ambos"],
   ])("rechaza datos incompletos: %o", async (cambio, mensaje) => {
     const res = await pedir("/api/reglas", { method: "POST", json: { ...pieza, ...cambio } });

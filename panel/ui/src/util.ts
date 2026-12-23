@@ -1,6 +1,6 @@
 // Utilidades de la interfaz.
 
-export { normalizar, tienePalabra } from "../../../src/normalizar";
+export { bytes, MAX_BYTES_DM, normalizar, tienePalabra } from "../../../src/normalizar";
 
 export const vibrar = (patron: number | number[] = 8) => {
   try {

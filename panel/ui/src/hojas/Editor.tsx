@@ -6,7 +6,7 @@ import { Icono, Opcion, Segmento, TextoAuto } from "../componentes/base";
 import { Hoja } from "../componentes/Hoja";
 import { SelectorPosts } from "../componentes/SelectorPosts";
 import { avisar, avisarError, cargarReglas, editando, postPorId, reglas } from "../estado";
-import { normalizar, vibrar } from "../util";
+import { bytes, MAX_BYTES_DM, normalizar, vibrar } from "../util";
 
 type Item = { id: number; texto: string };
 let siguiente = 1;
@@ -72,6 +72,8 @@ function Formulario({ abierta, regla, alCerrar }: { abierta: boolean; regla: Reg
   const textos = (l: Item[]) => l.map((i) => i.texto.trim()).filter(Boolean);
   const msjs = textos(mensajes);
   const resp = textos(respuestas);
+  // Desde un comentario van juntos en un solo DM; por DM va cada uno aparte
+  const largoDM = enComentarios ? bytes(msjs.join("\n\n")) : Math.max(0, ...msjs.map(bytes));
 
   async function guardar() {
     const finales = entrada.trim() ? agregarPalabras() : palabras;
@@ -256,7 +258,7 @@ function Formulario({ abierta, regla, alCerrar }: { abierta: boolean; regla: Reg
 
       <ListaTextos
         titulo="Mensajes del DM"
-        ayuda={msjs.length > 1 ? `${msjs.length} mensajes` : ""}
+        ayuda={largoDM > MAX_BYTES_DM * 0.8 ? `${largoDM} de ${MAX_BYTES_DM} bytes` : msjs.length > 1 ? `${msjs.length} mensajes` : ""}
         lista={mensajes}
         cambiar={setMensajes}
         max={1000}

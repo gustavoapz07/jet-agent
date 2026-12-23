@@ -33,7 +33,7 @@ export const GuiaApp = ({ abierta, appId }: { abierta: boolean; appId: string })
         Copia el identificador y la clave secreta de <Enlace a={/^\d+$/.test(appId) ? `${META}/${appId}/settings/basic/` : `${META}/`}>tu app</Enlace>, en Configuración de la aplicación → Información básica.
       </li>
     </ol>
-    <p>No hace falta publicar la app. Meta cambia los nombres de los menús seguido: si algo no se llama igual, busca lo que más se parezca.</p>
+    <p>La app tiene que ser de un portafolio comercial: si no, no sale «API setup with Unified login». Para empezar no hace falta publicarla. Meta cambia los nombres de los menús seguido: si algo no se llama igual, busca lo que más se parezca.</p>
   </Guia>
 );
 
@@ -44,10 +44,10 @@ export const GuiaToken = ({ abierta }: { abierta: boolean }) => (
         En <Enlace a={`${META}/`}>tu app</Enlace> entra a <b>Casos de uso → Personalizar → API setup with Unified login</b>.
       </li>
       <li>
-        En «Configura tu aplicación» toca <b>Crear nueva configuración</b>, si no hay ninguna.
+        En «Configura tu aplicación» toca <b>Crear nueva configuración</b>, si no hay ninguna. La vista previa dice cuándo vence el token: si te deja elegir, que no venza.
       </li>
       <li>
-        En «Genera identificadores de acceso» toca <b>Generar identificador</b> en tu cuenta y copia el token. Copia también el ID que sale debajo del nombre, lo vas a usar en el paso 3.
+        En «Genera identificadores de acceso» toca <b>Generar identificador</b> en tu cuenta y copia el token. Meta lo muestra una sola vez. Si en el paso 3 el panel te pide el ID de la cuenta, es el que sale debajo del nombre.
       </li>
     </ol>
   </Guia>

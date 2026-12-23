@@ -21,7 +21,7 @@ Trae también un panel web donde creas las palabras, escribes los mensajes, elig
 
 ## Detalles que aprendí a la mala
 
-- **Desde un comentario, Meta te deja mandar un solo DM** a alguien que nunca te ha escrito. Si intentas mandar un segundo mensaje, Meta te responde que está fuera de la ventana permitida. Por eso, cuando la respuesta viene de un comentario, el agente junta todos tus mensajes en uno, separados por una línea en blanco. Escríbelos de forma que se lean bien juntos y separados.
+- **Desde un comentario, Meta te deja mandar un solo DM** a alguien que nunca te ha escrito. Si intentas mandar un segundo mensaje, Meta te responde que está fuera de la ventana permitida. Por eso, cuando la respuesta viene de un comentario, el agente junta todos tus mensajes en uno, separados por una línea en blanco. Escríbelos de forma que se lean bien juntos y separados, y que no pasen de 1000 bytes en total (las tildes cuentan 2), que es lo máximo que acepta Meta.
 - **En DMs solo cuentan los mensajes cortos**, de 6 palabras o menos. Si no, alguien te escribe «buena idea, hagámoslo» y le salta el automático de la palabra IDEA en plena conversación.
 - **A cada persona le responde una sola vez por pieza**, sea por comentario o por DM. Si vuelve a escribir la palabra, ya no le contesta el agente, le contestas tú.
 - **Meta a veces manda el mismo aviso dos veces.** El agente guarda cuáles ya procesó, así nadie recibe el mensaje repetido.
@@ -47,13 +47,15 @@ Las claves de Meta solo las usa el agente. Cuando el panel necesita tus posts o 
 
 ## Lo que necesitas
 
-- Una cuenta de Instagram profesional (de empresa o de creador). No hace falta página de Facebook.
-- Una cuenta de Meta para desarrolladores ([developers.facebook.com](https://developers.facebook.com)), con la misma cuenta de Facebook con la que manejas tu portafolio comercial.
+- Una cuenta de Instagram profesional (de empresa o de creador) y pública. No hace falta página de Facebook.
+- Una cuenta de Meta para desarrolladores ([developers.facebook.com](https://developers.facebook.com)), con la misma cuenta de Facebook con la que manejas tu portafolio comercial. El portafolio es obligatorio: sin él, Meta no muestra la pantalla donde se saca el token.
 - Una cuenta de Cloudflare. Con la gratis alcanza.
 - Una cuenta de GitHub o GitLab, donde Cloudflare guarda tu copia del código. Si instalas desde la terminal no hace falta, pero sí Git y Node.js 22.12 o más nuevo.
 - Media hora y paciencia con Meta. La parte de Meta es la más enredada, no el código.
 
 Son tres pasos: instalarlo, crear la app en Meta y conectar tu cuenta en el panel.
+
+Si quieres ver de una vez todo lo que tiene que quedar puesto (Secrets, permisos, webhook, límites), está en tablas en [Configuración de Cloudflare y de Meta](docs/CONFIGURACION.md).
 
 ## Paso 1: instálalo
 
@@ -75,7 +77,9 @@ npm install
 npm run instalar
 ```
 
-El instalador te pide entrar a Cloudflare, crea la base de datos, sube todo y te pide la contraseña del panel (o te crea una). Al final te da la dirección.
+El instalador te pide entrar a Cloudflare, crea la base de datos, sube todo y te pide la contraseña del panel (o te crea una). Si tu usuario tiene varias cuentas de Cloudflare, te pregunta en cuál instalarlo. Al final te da la dirección.
+
+Para instalarlo desde un servidor o un CI, sin navegador, mira [qué permisos necesita el token](docs/CONFIGURACION.md#si-instalas-desde-un-servidor-o-un-ci).
 
 ## Paso 2: tu app de Meta
 
@@ -84,12 +88,12 @@ Esto es lo único que no se puede hacer desde el panel, porque Meta solo lo deja
 1. En [developers.facebook.com](https://developers.facebook.com) toca **Crear aplicación**. Ponle un nombre, elige el caso de uso **Administrar mensajes y contenido en Instagram** y conéctala a tu portafolio comercial.
 2. En **Roles de la aplicación → Roles → Añadir personas**, elige **Evaluador de Instagram** y escribe tu cuenta. Después acepta la invitación desde Instagram: en tu perfil, Configuración → Apps y sitios web (en la web, Configuración → Permisos de sitios web) → Invitaciones de tester.
 3. En **Casos de uso → Personalizar → API setup with Unified login**:
-   - En «Configura tu aplicación», toca **Crear nueva configuración** si no hay ninguna.
-   - En «Genera identificadores de acceso», tu cuenta ya sale en la lista (si no, toca «Añadir cuenta»). Toca **Generar identificador**, revisa que la ventana diga tu cuenta y copia el token. Guárdalo, que lo vas a pegar en el panel.
+   - En «Configura tu aplicación», toca **Crear nueva configuración** si no hay ninguna. La vista previa dice cuándo vence el token: si te deja elegir, que no venza.
+   - En «Genera identificadores de acceso», tu cuenta ya sale en la lista (si no, toca «Añadir cuenta»). Toca **Generar identificador**, revisa que la ventana diga tu cuenta y copia el token. Guárdalo, que Meta no lo vuelve a mostrar y lo vas a pegar en el panel.
 4. Ten a mano el **identificador de la app** (sale arriba en el panel de tu app) y la **clave secreta** (Configuración de la aplicación → Información básica).
 5. En la app de Instagram, en tu celular: Configuración y actividad → Mensajes y respuestas a historias → **Controles de mensajes** → Herramientas conectadas, y activa **Permitir acceso a los mensajes**. Solo sale en cuentas profesionales.
 
-No hace falta publicar la app. Así, sin publicar, mi agente le responde a cualquier persona que escriba la palabra, no solo a las cuentas con rol en la app.
+Yo no publiqué la app, y así mi agente le responde a cualquier persona que escriba la palabra, no solo a las cuentas con rol en la app. Pero la documentación de Meta sí pide publicarla, así que pruébalo con una cuenta sin rol. Si a esa no le responde, mira [qué hacer](docs/CONFIGURACION.md#hay-que-publicar-la-app).
 
 Si tu cuenta de Instagram está conectada a una página de Facebook, también sirve el camino viejo: un **usuario del sistema** en tu portafolio con la app, la página y la cuenta asignadas, y un token con `instagram_basic`, `instagram_manage_comments`, `instagram_manage_messages`, `pages_show_list`, `pages_read_engagement` y `pages_manage_metadata`.
 
@@ -99,7 +103,7 @@ Abre tu panel y entra con tu contraseña. La primera vez se abre solo en **Confi
 
 1. **Tu app de Meta:** pegas el identificador y la clave secreta.
 2. **Token de acceso:** pegas el token y le das a «Guardar y probar conexión». Ahí mismo te avisa si el token no sirve, si le falta algún permiso o si la clave secreta no corresponde.
-3. **Tu cuenta de Instagram:** te salen las cuentas que ve el token y tocas la tuya. Si hay una sola, queda elegida sola. Con el token del paso 2 (sin página de Facebook), Meta no dice de qué cuenta es: el panel te pide el **ID de tu cuenta**, que sale debajo de su nombre en «Genera identificadores de acceso». Lo pegas, tocas «Usar esta cuenta» y el agente revisa con Meta que la pueda manejar.
+3. **Tu cuenta de Instagram:** te salen las cuentas que ve el token y tocas la tuya. Si hay una sola, queda elegida sola. Si Meta no dice de qué cuenta es el token, el panel te pide el **ID de tu cuenta**, que sale debajo de su nombre en «Genera identificadores de acceso». Lo pegas, tocas «Usar esta cuenta» y el agente revisa con Meta que la pueda manejar.
 4. **Webhook:** le das a «Conectar el webhook en Meta». El panel genera el token de verificación, le dice a Meta a dónde mandar los comentarios y los DMs, y suscribe tu cuenta (o tu página, si entraste por el camino viejo). Te muestra cómo salió cada paso y, si alguno falla, el error de Meta. Lo que falle lo puedes hacer a mano en tu app de Meta, en Casos de uso → API de Instagram: en «Configura los webhooks» pegas la dirección del agente con `/webhook` al final y el token de verificación que te muestra el panel, y te suscribes a `comments` y `messages`; en «Genera identificadores de acceso» enciendes la **Suscripción a webhook** de tu cuenta.
 
 En Configuración también eliges cuánto tiempo se guarda la actividad (6 meses por defecto). Lo más viejo se borra solo cada día. Si se borra el registro de alguien a quien ya se le respondió, el agente le puede volver a responder.
@@ -150,7 +154,7 @@ npm test
 
 Corre todas las pruebas automáticas: comentarios, DMs, avisos repetidos, una vez por persona, firma de Meta, limpieza diaria, cifrado de claves y la API del panel. `npm run check` revisa los tipos.
 
-Para abrir el panel y el agente en local, copia `test/dev.vars.ejemplo` como `.dev.vars` en la carpeta principal, y luego:
+Primero corre `npm install`. Para abrir el panel y el agente en local, copia `test/dev.vars.ejemplo` como `.dev.vars` en la carpeta principal, y luego:
 
 ```bash
 npx wrangler d1 migrations apply DB --local --persist-to .wrangler/state
@@ -160,7 +164,7 @@ npm run dev
 
 Abres `http://localhost:8787` y entras con la `CLAVE_PANEL` de ese archivo. Si vas a cambiar la interfaz, deja eso corriendo y en otra terminal corre `npm run dev:ui`, que abre `http://localhost:5173` y se recarga sola cada vez que guardas.
 
-Para ver qué respondería el agente a eventos de Meta, deja corriendo `npm run dev` y en otra terminal corre `npm run simular`. En la terminal del agente vas a ver lo que habría respondido a cada evento: comentarios con la palabra, avisos repetidos, DMs, mensajes largos que debe ignorar y sus propias respuestas, que también tiene que ignorar.
+Para ver qué respondería el agente a eventos de Meta, deja corriendo `npm run dev` y en otra terminal corre `npm run simular`. Antes activa la pieza de ejemplo en el panel: se carga como «por activar» y así no responde. En la terminal del agente vas a ver lo que habría respondido a cada evento: comentarios con la palabra, avisos repetidos, DMs, mensajes largos que debe ignorar y sus propias respuestas, que también tiene que ignorar.
 
 ## Actualizar si ya lo tenías instalado
 
@@ -182,15 +186,20 @@ Si vienes de la versión con el panel aparte (`jet-agent-panel`, detrás de Clou
 ```bash
 git remote add original https://github.com/gustavoapz07/jet-agent.git
 git fetch original
-git checkout original/master -- src panel migrations package.json package-lock.json
+git checkout original/master -- src panel migrations scripts test docs package.json package-lock.json
 git commit -m "Actualiza JET Agent"
 git push
 ```
 
-Con el push, Cloudflare lo vuelve a subir solo.
+Con el push, Cloudflare lo vuelve a subir solo. `wrangler.jsonc` no se trae porque ahí está el id de tu base: compáralo con `git diff HEAD original/master -- wrangler.jsonc` y copia a mano lo que haya cambiado, menos ese id y el nombre.
 
 ## Si algo no funciona
 
+- **La instalación con el botón falla al crear las tablas, con un error de permisos o de autenticación:** el token que usa Cloudflare para compilar no puede tocar D1. En Cloudflare, My Profile → API Tokens, edita el de Workers Builds, agrégale Account → D1 → Edit y vuelve a correr el despliegue.
+- **No sale «API setup with Unified login»:** la app no es de un portafolio comercial, o es vieja y usa el Facebook Login normal. Lo más rápido es crear una app nueva conectada a tu portafolio.
+- **Solo le responde a cuentas con rol en la app:** mira [si hay que publicar la app](docs/CONFIGURACION.md#hay-que-publicar-la-app).
+- **Dejó de responder de un día para otro:** casi siempre se venció el token. Mira el error en Actividad, genera otro y pégalo en el panel.
+- **Llegan los eventos a los registros pero no responde:** revisa que la pieza esté activa, que el modo prueba esté apagado y que a esa persona no se le haya respondido ya.
 - **El panel dice que falta tu contraseña o que es muy corta:** ponla en Cloudflare, en Workers & Pages → `jet-agent` → Settings → Variables and Secrets, como un Secret llamado `CLAVE_PANEL`.
 - **Cambiaste la contraseña y ahora falta el token:** es normal si instalaste con el botón. Vuelve a pegar el token y la clave secreta, y conecta otra vez el webhook.
 - **«Probar conexión» dice que Meta no aceptó el token:** cópialo otra vez completo. Si lo generaste hace rato, puede que se haya vencido: genera uno nuevo.

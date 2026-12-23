@@ -1,7 +1,7 @@
 // Validación de lo que llega desde el panel (con Zod). Los mensajes de error van tal cual al usuario.
 
 import { z } from "zod";
-import { normalizar } from "./compartido";
+import { bytes, MAX_BYTES_DM, normalizar } from "./normalizar";
 
 const texto = (max: number) => z.string().trim().max(max);
 const listaTextos = (maxItems: number, maxLargo: number) =>
@@ -44,6 +44,12 @@ export const esquemaRegla = z
     notas: z.string().nullish().catch(null).transform((t) => (t ? t.slice(0, 2000) : null)),
   })
   .refine((d) => d.enComentarios || d.enDMs, "Elige si responde en comentarios, en DMs o en ambos")
+  .refine((d) => d.mensajes.every((m) => bytes(m) <= MAX_BYTES_DM), "Un mensaje es muy largo: Meta acepta hasta 1000 bytes por DM (las tildes y los emojis cuentan más de uno)")
+  // Desde un comentario van todos juntos en un solo DM (ver alComentario en webhook.ts)
+  .refine(
+    (d) => !d.enComentarios || bytes(d.mensajes.join("\n\n")) <= MAX_BYTES_DM,
+    "Los mensajes suman más de 1000 bytes. Desde un comentario van juntos en un solo DM y Meta no lo acepta: acórtalos"
+  )
   .transform((d) => ({
     ...d,
     mediaPermalink: d.mediaId && d.mediaPermalink ? d.mediaPermalink.slice(0, 300) : null,

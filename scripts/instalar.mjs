@@ -2,7 +2,7 @@
 //
 // Crea la base de datos, sube el agente con su panel y guarda la contraseña con la que entras. Lo puedes correr las veces que quieras: lo que ya está hecho se lo salta.
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createInterface } from "node:readline/promises";
@@ -25,7 +25,8 @@ function wrangler(args, { entrada, mostrar = false } = {}) {
     stdio: mostrar ? "inherit" : [entrada === undefined ? "ignore" : "pipe", "pipe", "pipe"],
     env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
   });
-  return { ok: r.status === 0, salida: `${r.stdout ?? ""}${r.stderr ?? ""}` };
+  // Los avisos de Wrangler salen por stderr: el JSON se lee solo de stdout
+  return { ok: r.status === 0, stdout: r.stdout ?? "", salida: `${r.stdout ?? ""}${r.stderr ?? ""}` };
 }
 
 function fallar(mensaje, detalle) {
@@ -47,13 +48,55 @@ const json = (texto) => {
   return JSON.parse(texto.slice(i));
 };
 
+// Preguntas en la terminal. Se abre una sola vez, después del login (que también usa la terminal)
+let lineas = null;
+let rl = null;
+async function preguntar(texto) {
+  rl ??= createInterface({ input: process.stdin, terminal: false });
+  lineas ??= rl[Symbol.asyncIterator]();
+  process.stdout.write(texto);
+  const { value, done } = await lineas.next();
+  return done ? null : String(value).trim();
+}
+
+// ---------- 0. Lo que hace falta en este computador ----------
+const [mayor, menor] = process.versions.node.split(".").map(Number);
+if (mayor < 22 || (mayor === 22 && menor < 12)) fallar(`tienes Node.js ${process.versions.node} y hace falta 22.12 o más nuevo (https://nodejs.org)`);
+if (!existsSync(WRANGLER)) fallar("faltan las dependencias, corre primero npm install");
+
 // ---------- 1. Sesión de Cloudflare ----------
 titulo("Revisando tu sesión de Cloudflare");
-let quien = wrangler(["whoami"]);
-if (!quien.ok || /not authenticated|You are not authenticated/i.test(quien.salida)) {
+const sesion = () => {
+  const r = wrangler(["whoami", "--json"]);
+  try {
+    const d = json(r.stdout);
+    return d.loggedIn ? d : null;
+  } catch {
+    return null;
+  }
+};
+let quien = sesion();
+if (!quien) {
+  if (process.env.CLOUDFLARE_API_TOKEN) fallar("Cloudflare no aceptó el CLOUDFLARE_API_TOKEN que tienes en el entorno");
   console.log("Se va a abrir el navegador para que entres a tu cuenta de Cloudflare.");
   if (!wrangler(["login"], { mostrar: true }).ok) fallar("no se pudo iniciar sesión en Cloudflare");
-  quien = wrangler(["whoami"]);
+  quien = sesion();
+  if (!quien) fallar("Cloudflare no confirmó la sesión");
+}
+
+// Con varias cuentas, Wrangler no sabe en cuál instalar: se pregunta y queda en wrangler.jsonc para los demás comandos
+const cuentas = quien.accounts ?? [];
+const config = readFileSync(CONFIG, "utf8");
+if (cuentas.length > 1 && !process.env.CLOUDFLARE_ACCOUNT_ID && !/^\s*"account_id":/m.test(config)) {
+  console.log("Tu usuario tiene varias cuentas de Cloudflare:");
+  cuentas.forEach((c, i) => console.log(`  ${i + 1}. ${c.name}`));
+  let elegida = null;
+  while (!elegida) {
+    const r = await preguntar("¿En cuál lo instalo? Escribe el número: ");
+    if (r === null) fallar("falta elegir la cuenta. También puedes ponerla en la variable CLOUDFLARE_ACCOUNT_ID");
+    elegida = /^\d+$/.test(r) ? cuentas[Number(r) - 1] : null;
+  }
+  writeFileSync(CONFIG, config.replace(/^(\s*)("name":.*)$/m, `$1$2\n$1"account_id": "${elegida.id}",`));
 }
 console.log("Sesión lista.");
 
@@ -62,14 +105,14 @@ titulo("Base de datos");
 let idBase = null;
 const lista = wrangler(["d1", "list", "--json"]);
 if (!lista.ok) fallar("no se pudo leer la lista de bases de datos", lista.salida);
-idBase = json(lista.salida).find((b) => b.name === BASE)?.uuid ?? null;
+idBase = json(lista.stdout).find((b) => b.name === BASE)?.uuid ?? null;
 if (idBase) {
   console.log(`Ya existe ${BASE}, se usa esa.`);
 } else {
   const creada = wrangler(["d1", "create", BASE]);
   if (!creada.ok) fallar("no se pudo crear la base de datos", creada.salida);
   const otra = wrangler(["d1", "list", "--json"]);
-  idBase = json(otra.salida).find((b) => b.name === BASE)?.uuid ?? creada.salida.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/)?.[0];
+  idBase = json(otra.stdout).find((b) => b.name === BASE)?.uuid ?? creada.salida.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/)?.[0];
   if (!idBase) fallar("se creó la base pero no encontré su id", creada.salida);
   console.log(`Creada ${BASE}.`);
 }
@@ -106,23 +149,20 @@ titulo("Contraseña del panel");
 if (tiene("CLAVE_PANEL")) {
   console.log("Ya tienes una, no se toca. Para cambiarla: npx wrangler secret put CLAVE_PANEL");
 } else {
-  const rl = createInterface({ input: process.stdin, terminal: false });
-  const lineas = rl[Symbol.asyncIterator]();
   let clave = "";
   while (!clave) {
-    process.stdout.write("Escribe una de 12 caracteres o más (o dale Enter y te creo una): ");
-    const { value, done } = await lineas.next();
-    const escrita = done ? "" : String(value).trim();
+    const escrita = (await preguntar("Escribe una de 12 caracteres o más (o dale Enter y te creo una): ")) ?? "";
     if (!escrita) {
       clave = randomBytes(15).toString("base64url");
       console.log(`\nTu contraseña es:  ${clave}\nGuárdala ya, no se vuelve a mostrar.`);
     } else if (escrita.length < 12) console.log("Es muy corta.");
     else clave = escrita;
   }
-  rl.close();
   ponerSecreto("CLAVE_PANEL", clave);
   console.log("Contraseña guardada.");
 }
+
+rl?.close();
 
 // Las versiones anteriores tenían el panel en otro Worker, detrás de Cloudflare Access
 if (wrangler(["deployments", "list", "--name", "jet-agent-panel"]).ok) {

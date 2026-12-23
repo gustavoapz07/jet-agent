@@ -10,6 +10,10 @@ export function normalizar(texto: string): string {
     .trim()} `;
 }
 
+/** Lo más largo que Meta deja mandar en un DM. Son bytes, no letras: una tilde o una ñ cuentan 2 y un emoji 4 o más. */
+export const MAX_BYTES_DM = 1000;
+export const bytes = (texto: string) => new TextEncoder().encode(texto).length;
+
 /** ¿El texto trae alguna de las palabras? */
 export function tienePalabra(texto: string, palabras: string[]) {
   const t = normalizar(texto);

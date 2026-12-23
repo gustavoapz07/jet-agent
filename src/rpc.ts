@@ -117,11 +117,21 @@ export class AgenteRPC extends WorkerEntrypoint<EnvAgente> {
     const fb = await pedir(
       `https://graph.facebook.com/${v}/me/accounts?fields=id,name,instagram_business_account{id,username,profile_picture_url}&limit=50`
     );
-    if (fb.ok) {
+    // Con el inicio de sesión unificado, las cuentas salen de aquí aunque no haya página de Facebook
+    const conPagina = fb.ok && (fb.datos.data ?? []).some((p: any) => p.instagram_business_account);
+    const asignadas = conPagina
+      ? null
+      : await pedir(`https://graph.facebook.com/${v}/me/assigned_instagram_accounts?fields=id,username,profile_picture_url&limit=50`);
+    if (fb.ok || asignadas?.ok) {
       resultado.host = "graph.facebook.com";
       for (const p of fb.datos.data ?? []) {
         const ig = p.instagram_business_account;
         if (ig) resultado.cuentas.push({ id: ig.id, username: ig.username || null, foto: ig.profile_picture_url || null, pageId: p.id, pagina: p.name });
+      }
+      if (asignadas?.ok) {
+        for (const c of asignadas.datos.data ?? []) {
+          resultado.cuentas.push({ id: String(c.id), username: c.username || null, foto: c.profile_picture_url || null, pageId: null, pagina: null });
+        }
       }
 
       // Lo que Meta dice del token: sus permisos y, en cada permiso, a qué cuentas aplica.
@@ -136,6 +146,10 @@ export class AgenteRPC extends WorkerEntrypoint<EnvAgente> {
         const info = d.ok ? d.datos?.data : null;
         if (info?.is_valid) {
           permisosDados = new Set<string>(info.scopes ?? []);
+          if (Number(info.expires_at) > 0) {
+            const dia = new Date(Number(info.expires_at) * 1000).toISOString().slice(0, 10);
+            resultado.avisos.push(`Este token vence el ${dia}. Ese día el agente deja de responder: genera uno nuevo antes y pégalo aquí.`);
+          }
           if (!resultado.cuentas.length) {
             const ids = new Set<string>();
             for (const g of info.granular_scopes ?? []) {
@@ -177,6 +191,9 @@ export class AgenteRPC extends WorkerEntrypoint<EnvAgente> {
       const d = ig.datos;
       const cuenta: CuentaInstagram = { id: String(d.user_id || d.id), username: d.username || null, foto: d.profile_picture_url || null, pageId: null, pagina: null };
       resultado.cuentas.push(cuenta);
+      resultado.avisos.push(
+        "Este token es del inicio de sesión con Instagram: dura 60 días y el agente no lo renueva. Te recomendamos generarlo desde «API setup with Unified login»."
+      );
     }
 
     // La clave de la app se comprueba con appsecret_proof: si no corresponde, Meta rechaza el pedido
@@ -276,7 +293,8 @@ export class AgenteRPC extends WorkerEntrypoint<EnvAgente> {
       }
     } else if (env.IG_USER_ID) {
       // Sin página (inicio de sesión unificado): la suscripción se pide directo sobre la cuenta de Instagram
-      const r3 = await pedir(`https://graph.facebook.com/${v}/${env.IG_USER_ID}/subscribed_apps`, {
+      // (un token del inicio de sesión con Instagram solo sirve en graph.instagram.com)
+      const r3 = await pedir(`https://${env.GRAPH_HOST || "graph.facebook.com"}/${v}/${env.IG_USER_ID}/subscribed_apps`, {
         method: "POST",
         headers: { Authorization: `Bearer ${env.IG_ACCESS_TOKEN}` },
         body: new URLSearchParams({ subscribed_fields: "comments,messages" }),
