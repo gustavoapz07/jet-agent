@@ -64,7 +64,7 @@ Son tres pasos: instalarlo, crear la app en Meta y conectar tu cuenta en el pane
 1. Toca el botón y entra a tu cuenta de Cloudflare. Te pide conectar GitHub o GitLab para guardar ahí tu copia del código.
 2. En `CLAVE_PANEL` escribe la contraseña con la que vas a entrar a tu panel, de 12 caracteres o más. Guárdala, que Cloudflare no te la vuelve a mostrar. Lo demás déjalo como está.
 3. Dale a crear y espera a que termine. Cloudflare crea la base de datos y sube todo.
-4. Abre la dirección que te da, algo como `https://jet-agent.tu-usuario.workers.dev`. Ese es tu panel.
+4. Abre la dirección que te da, algo como `https://jet-agent.tu-usuario.workers.dev`. Ese es tu panel. Si sale un error 404, espera un par de minutos y recarga: Cloudflare tarda un poco en activar una dirección nueva.
 
 ### Desde la terminal
 
