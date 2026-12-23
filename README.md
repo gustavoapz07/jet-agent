@@ -46,7 +46,7 @@ Las claves de Meta solo las usa el agente. Cuando el panel necesita tus posts o 
 - Una cuenta de Instagram profesional (de empresa o de creador). No hace falta página de Facebook.
 - Una cuenta de Meta para desarrolladores ([developers.facebook.com](https://developers.facebook.com)), con la misma cuenta de Facebook con la que manejas tu portafolio comercial.
 - Una cuenta de Cloudflare. Con la gratis alcanza.
-- Node.js 20 o más nuevo y Git.
+- Node.js 22.12 o más nuevo y Git.
 - Media hora y paciencia con Meta. La parte de Meta es la más enredada, no el código.
 
 Son tres pasos: crear la app en Meta, correr el instalador y terminar de configurar en el panel.
